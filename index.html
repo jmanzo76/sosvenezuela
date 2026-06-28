@@ -4,438 +4,162 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Venezuela SOS — Terremoto 2026</title>
-<meta name="description" content="Busca y reporta personas desaparecidas tras el terremoto en Venezuela. Plataforma humanitaria gratuita.">
+<meta name="description" content="Busca y reporta personas desaparecidas tras el terremoto en Venezuela.">
 
-<!-- Supabase JS -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
-<!-- ═══════════════════════════════════════════════
-     CONFIGURACIÓN — EDITA SOLO ESTAS DOS LÍNEAS
-════════════════════════════════════════════════ -->
+<!-- ═══════════════════════════════════
+     CONFIGURACIÓN — EDITA ESTAS LÍNEAS
+════════════════════════════════════ -->
 <script>
   const SUPA_URL = 'https://sagqsnfeiohutknxjxfi.supabase.co';
   const SUPA_KEY = 'sb_publishable_gDazd-7vsRp1WP90O-hcAg_w18uR1WY';
-
-  // IAs gratuitas (agrega las que tengas)
-  const AI_KEYS = {
-    gemini: 'AQ.Ab8RN6Im0-dKMSZ6G_7yLM4my-ogYZb1QnrcFxgDT7X6sx_Y5A',
-    groq:   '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',
-  };
+  const GROQ_KEY = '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';
 </script>
-<!-- ════════════════════════════════════════════ -->
+<!-- ════════════════════════════════ -->
 
 <style>
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --navy:#0D2B5E;--navy-dk:#0a2248;--red:#CF1B2B;
+  --ok:#2E7D32;--ok-bg:#E8F5E9;--ok-tx:#1B5E20;
+  --warn:#E65100;--warn-bg:#FFF3E0;--warn-tx:#BF360C;
+  --err:#B71C1C;--err-bg:#FFEBEE;--err-tx:#7F0000;
+  --info-bg:#E3F2FD;--info-tx:#0D47A1;
+  --g0:#FFFFFF;--g1:#F8F9FA;--g2:#F1F3F4;--g3:#E8EAED;--g4:#DADCE0;
+  --g6:#80868B;--g8:#3C4043;--g9:#202124;--r:8px;
+  --sh:0 1px 3px rgba(0,0,0,.12),0 1px 2px rgba(0,0,0,.08);
+}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--g1);color:var(--g9);min-height:100vh;font-size:15px;line-height:1.5}
 
-:root {
-  --navy:    #0D2B5E;
-  --navy-dk: #0a2248;
-  --red:     #CF1B2B;
-  --gold:    #F5C518;
-  --ok:      #2E7D32;
-  --ok-bg:   #E8F5E9;
-  --ok-tx:   #1B5E20;
-  --warn:    #E65100;
-  --warn-bg: #FFF3E0;
-  --warn-tx: #BF360C;
-  --err:     #B71C1C;
-  --err-bg:  #FFEBEE;
-  --err-tx:  #7F0000;
-  --info-bg: #E3F2FD;
-  --info-tx: #0D47A1;
-  --hosp-bg: #E8EAF6;
-  --hosp-tx: #283593;
-  --gray-0:  #FFFFFF;
-  --gray-1:  #F8F9FA;
-  --gray-2:  #F1F3F4;
-  --gray-3:  #E8EAED;
-  --gray-4:  #DADCE0;
-  --gray-6:  #80868B;
-  --gray-8:  #3C4043;
-  --gray-9:  #202124;
-  --radius:  8px;
-  --shadow:  0 1px 3px rgba(0,0,0,.12), 0 1px 2px rgba(0,0,0,.08);
-}
+.header{background:var(--navy);color:#fff;padding:0 16px;display:flex;align-items:center;gap:12px;height:56px;position:sticky;top:0;z-index:100;box-shadow:0 2px 4px rgba(0,0,0,.3)}
+.flag{display:flex;gap:2px;align-items:center}
+.flag span{display:block;width:5px;height:28px;border-radius:2px}
+.header h1{font-size:18px;font-weight:600;color:#fff;letter-spacing:-.3px}
+.header p{font-size:11px;color:rgba(255,255,255,.6)}
+.live-badge{margin-left:auto;background:var(--red);color:#fff;font-size:10px;font-weight:700;padding:3px 8px;border-radius:20px;letter-spacing:.5px;animation:blink 2s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.5}}
 
-body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background: var(--gray-1);
-  color: var(--gray-9);
-  min-height: 100vh;
-  font-size: 15px;
-  line-height: 1.5;
-}
+.nav{background:var(--g0);border-bottom:1px solid var(--g4);display:flex;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;position:sticky;top:56px;z-index:99}
+.nav::-webkit-scrollbar{display:none}
+.nav-btn{flex-shrink:0;padding:14px 20px 12px;font-size:13px;font-weight:500;color:var(--g6);border:none;background:none;cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap;transition:all .15s;display:flex;align-items:center;gap:6px;font-family:inherit}
+.nav-btn svg{width:16px;height:16px}
+.nav-btn.active{color:var(--navy);border-bottom-color:var(--navy)}
+.nav-btn:hover{color:var(--navy);background:var(--g1)}
 
-/* ── HEADER ── */
-.header {
-  background: var(--navy);
-  color: #fff;
-  padding: 0 16px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 56px;
-  position: sticky;
-  top: 0;
-  z-index: 100;
-  box-shadow: 0 2px 4px rgba(0,0,0,.3);
-}
-.flag { display: flex; gap: 2px; align-items: center; }
-.flag span { display: block; width: 5px; height: 28px; border-radius: 2px; }
-.header h1 { font-size: 18px; font-weight: 600; color: #fff; letter-spacing: -.3px; }
-.header p  { font-size: 11px; color: rgba(255,255,255,.6); }
-.live-badge {
-  margin-left: auto;
-  background: var(--red);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 700;
-  padding: 3px 8px;
-  border-radius: 20px;
-  letter-spacing: .5px;
-  animation: blink 2s infinite;
-}
-@keyframes blink { 0%,100%{opacity:1} 50%{opacity:.5} }
+.main{max-width:680px;margin:0 auto;padding:20px 16px 80px}
+.panel{display:none}
+.panel.active{display:block}
 
-/* ── NAV TABS ── */
-.nav {
-  background: var(--gray-0);
-  border-bottom: 1px solid var(--gray-4);
-  display: flex;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  position: sticky;
-  top: 56px;
-  z-index: 99;
-}
-.nav::-webkit-scrollbar { display: none; }
-.nav-btn {
-  flex-shrink: 0;
-  padding: 14px 18px 12px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--gray-6);
-  border: none;
-  background: none;
-  cursor: pointer;
-  border-bottom: 3px solid transparent;
-  white-space: nowrap;
-  transition: all .15s;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.nav-btn svg { width: 16px; height: 16px; }
-.nav-btn.active { color: var(--navy); border-bottom-color: var(--navy); }
-.nav-btn:hover  { color: var(--navy); background: var(--gray-1); }
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:20px}
+.stat{background:var(--g0);border:1px solid var(--g4);border-radius:var(--r);padding:10px 8px;text-align:center}
+.stat .n{font-size:22px;font-weight:700;line-height:1}
+.stat .l{font-size:10px;color:var(--g6);margin-top:3px;text-transform:uppercase;letter-spacing:.4px}
+.n-red{color:var(--err)}.n-green{color:var(--ok)}.n-blue{color:var(--navy)}.n-amber{color:var(--warn)}
 
-/* ── LAYOUT ── */
-.main { max-width: 680px; margin: 0 auto; padding: 20px 16px 80px; }
+.card{background:var(--g0);border:1px solid var(--g4);border-radius:12px;padding:16px;margin-bottom:12px;box-shadow:var(--sh)}
 
-.panel { display: none; }
-.panel.active { display: block; }
+.person-card{background:var(--g0);border:1px solid var(--g4);border-radius:12px;padding:14px;margin-bottom:10px;display:flex;gap:14px;align-items:flex-start;box-shadow:var(--sh);cursor:pointer;transition:border-color .15s,transform .1s}
+.person-card:hover{border-color:var(--navy);transform:translateY(-1px)}
+.avatar{width:52px;height:52px;border-radius:50%;background:var(--info-bg);color:var(--info-tx);display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;flex-shrink:0;overflow:hidden}
+.avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.pinfo h3{font-size:14px;font-weight:600;color:var(--g9)}
+.pinfo .sub{font-size:12px;color:var(--g6);margin-top:2px}
+.pinfo .loc{font-size:12px;color:var(--g8);margin-top:4px;display:flex;align-items:center;gap:4px}
+.pinfo .loc svg{width:12px;height:12px;flex-shrink:0}
 
-/* ── STATS BAR ── */
-.stats {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-  margin-bottom: 20px;
-}
-.stat {
-  background: var(--gray-0);
-  border: 1px solid var(--gray-4);
-  border-radius: var(--radius);
-  padding: 10px 8px;
-  text-align: center;
-}
-.stat .n { font-size: 22px; font-weight: 700; line-height: 1; }
-.stat .l { font-size: 10px; color: var(--gray-6); margin-top: 3px; text-transform: uppercase; letter-spacing: .4px; }
-.n-red    { color: var(--err); }
-.n-green  { color: var(--ok); }
-.n-blue   { color: var(--navy); }
-.n-amber  { color: var(--warn); }
+.badge{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;padding:3px 8px;border-radius:20px;text-transform:uppercase;letter-spacing:.3px}
+.b-desaparecido{background:var(--warn-bg);color:var(--warn-tx)}
+.b-en_hospital{background:var(--info-bg);color:var(--info-tx)}
+.b-en_albergue{background:#E8EAF6;color:#283593}
+.b-encontrado_vivo{background:var(--ok-bg);color:var(--ok-tx)}
+.b-encontrado_muerto{background:var(--err-bg);color:var(--err-tx)}
+.b-no_identificado{background:var(--g3);color:var(--g8)}
+.b-buscado_por_familia{background:#FFF8E1;color:#F57F17}
 
-/* ── CARDS ── */
-.card {
-  background: var(--gray-0);
-  border: 1px solid var(--gray-4);
-  border-radius: 12px;
-  padding: 16px;
-  margin-bottom: 12px;
-  box-shadow: var(--shadow);
-}
+.field{margin-bottom:12px}
+.field label{display:block;font-size:12px;font-weight:600;color:var(--g8);margin-bottom:4px;text-transform:uppercase;letter-spacing:.4px}
+.field input,.field select,.field textarea{width:100%;padding:10px 12px;border:1.5px solid var(--g4);border-radius:var(--r);font-size:14px;font-family:inherit;background:var(--g0);color:var(--g9);transition:border-color .15s;-webkit-appearance:none}
+.field input:focus,.field select:focus,.field textarea:focus{outline:none;border-color:var(--navy);box-shadow:0 0 0 3px rgba(13,43,94,.1)}
+.field textarea{min-height:80px;resize:vertical}
+.field-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 
-/* ── PERSON CARD ── */
-.person-card {
-  background: var(--gray-0);
-  border: 1px solid var(--gray-4);
-  border-radius: 12px;
-  padding: 14px;
-  margin-bottom: 10px;
-  display: flex;
-  gap: 14px;
-  align-items: flex-start;
-  box-shadow: var(--shadow);
-  cursor: pointer;
-  transition: border-color .15s, transform .1s;
-}
-.person-card:hover { border-color: var(--navy); transform: translateY(-1px); }
-.avatar {
-  width: 52px; height: 52px; border-radius: 50%;
-  background: var(--info-bg);
-  color: var(--info-tx);
-  display: flex; align-items: center; justify-content: center;
-  font-size: 17px; font-weight: 700;
-  flex-shrink: 0;
-  overflow: hidden;
-}
-.avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
-.pinfo h3  { font-size: 14px; font-weight: 600; color: var(--gray-9); }
-.pinfo .sub { font-size: 12px; color: var(--gray-6); margin-top: 2px; }
-.pinfo .loc { font-size: 12px; color: var(--gray-8); margin-top: 4px; display: flex; align-items: center; gap: 4px; }
-.pinfo .loc svg { width: 12px; height: 12px; flex-shrink: 0; }
+.upload-zone{border:2px dashed var(--g4);border-radius:12px;padding:24px 16px;text-align:center;cursor:pointer;position:relative;transition:all .15s;background:var(--g1);margin-bottom:14px}
+.upload-zone:hover{border-color:var(--navy);background:var(--info-bg)}
+.upload-zone input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.upload-zone svg{width:32px;height:32px;color:var(--g6);margin:0 auto 8px;display:block}
+.upload-zone p{font-size:13px;color:var(--g6)}
+.upload-zone small{font-size:11px;color:var(--g4)}
+.preview{max-width:100%;border-radius:8px;margin-bottom:12px;max-height:180px;object-fit:cover;display:none}
 
-/* ── BADGES ── */
-.badge {
-  display: inline-flex; align-items: center; gap: 4px;
-  font-size: 11px; font-weight: 600; padding: 3px 8px;
-  border-radius: 20px; text-transform: uppercase; letter-spacing: .3px;
-}
-.b-desaparecido    { background: var(--warn-bg);  color: var(--warn-tx); }
-.b-en_hospital     { background: var(--hosp-bg);  color: var(--hosp-tx); }
-.b-en_albergue     { background: var(--info-bg);  color: var(--info-tx); }
-.b-encontrado_vivo { background: var(--ok-bg);    color: var(--ok-tx); }
-.b-encontrado_muerto{ background: var(--err-bg);  color: var(--err-tx); }
-.b-no_identificado { background: var(--gray-3);   color: var(--gray-8); }
-.b-buscado_por_familia { background: #FFF8E1; color: #F57F17; }
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 20px;border-radius:var(--r);font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;border:none;transition:all .15s;text-decoration:none}
+.btn-primary{background:var(--navy);color:#fff;width:100%}
+.btn-primary:hover{background:var(--navy-dk)}
+.btn-primary:disabled{background:var(--g4);cursor:not-allowed}
+.btn-ghost{background:transparent;color:var(--navy);border:1.5px solid var(--navy)}
+.btn-ghost:hover{background:var(--info-bg)}
+.btn svg{width:18px;height:18px;flex-shrink:0}
 
-/* ── FORMULARIOS ── */
-.field { margin-bottom: 14px; }
-.field label {
-  display: block; font-size: 12px; font-weight: 600;
-  color: var(--gray-8); margin-bottom: 5px; text-transform: uppercase; letter-spacing: .4px;
-}
-.field input, .field select, .field textarea {
-  width: 100%; padding: 10px 12px;
-  border: 1.5px solid var(--gray-4);
-  border-radius: var(--radius);
-  font-size: 14px; font-family: inherit;
-  background: var(--gray-0);
-  color: var(--gray-9);
-  transition: border-color .15s;
-  -webkit-appearance: none;
-}
-.field input:focus, .field select:focus, .field textarea:focus {
-  outline: none; border-color: var(--navy);
-  box-shadow: 0 0 0 3px rgba(13,43,94,.1);
-}
-.field textarea { min-height: 80px; resize: vertical; }
-.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.alert{border-radius:var(--r);padding:12px 14px;margin-bottom:14px;font-size:13px;line-height:1.55;display:flex;gap:10px;align-items:flex-start}
+.alert svg{width:18px;height:18px;flex-shrink:0;margin-top:1px}
+.alert-ok{background:var(--ok-bg);color:var(--ok-tx)}
+.alert-warn{background:var(--warn-bg);color:var(--warn-tx)}
+.alert-err{background:var(--err-bg);color:var(--err-tx)}
+.alert-info{background:var(--info-bg);color:var(--info-tx)}
 
-/* ── UPLOAD ZONE ── */
-.upload-zone {
-  border: 2px dashed var(--gray-4);
-  border-radius: 12px;
-  padding: 24px 16px;
-  text-align: center;
-  cursor: pointer;
-  position: relative;
-  transition: all .15s;
-  background: var(--gray-1);
-  margin-bottom: 14px;
-}
-.upload-zone:hover { border-color: var(--navy); background: var(--info-bg); }
-.upload-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
-.upload-zone svg { width: 32px; height: 32px; color: var(--gray-6); margin: 0 auto 8px; display: block; }
-.upload-zone p { font-size: 13px; color: var(--gray-6); }
-.upload-zone small { font-size: 11px; color: var(--gray-4); }
-.preview { max-width: 100%; border-radius: 8px; margin-bottom: 12px; max-height: 200px; object-fit: cover; display: none; }
+.search-bar{display:flex;gap:8px;margin-bottom:16px;background:var(--g0);border:1.5px solid var(--g4);border-radius:24px;padding:8px 16px;align-items:center;box-shadow:var(--sh)}
+.search-bar input{flex:1;border:none;outline:none;font-size:14px;background:transparent;color:var(--g9)}
+.search-bar button{background:var(--navy);color:#fff;border:none;border-radius:20px;padding:6px 16px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;display:flex;align-items:center;gap:6px}
 
-/* ── BOTONES ── */
-.btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  padding: 11px 20px; border-radius: var(--radius);
-  font-size: 14px; font-weight: 600; font-family: inherit;
-  cursor: pointer; border: none; transition: all .15s; text-decoration: none;
-}
-.btn-primary { background: var(--navy); color: #fff; width: 100%; }
-.btn-primary:hover { background: var(--navy-dk); }
-.btn-primary:disabled { background: var(--gray-4); cursor: not-allowed; }
-.btn-ghost  { background: transparent; color: var(--navy); border: 1.5px solid var(--navy); }
-.btn-ghost:hover { background: var(--info-bg); }
-.btn svg { width: 18px; height: 18px; flex-shrink: 0; }
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.filter-chip{padding:5px 12px;border-radius:20px;font-size:12px;font-weight:500;border:1.5px solid var(--g4);background:var(--g0);cursor:pointer;transition:all .15s;color:var(--g8)}
+.filter-chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
 
-/* ── ALERTAS ── */
-.alert {
-  border-radius: var(--radius); padding: 12px 14px; margin-bottom: 14px;
-  font-size: 13px; line-height: 1.55; display: flex; gap: 10px; align-items: flex-start;
-}
-.alert svg { width: 18px; height: 18px; flex-shrink: 0; margin-top: 1px; }
-.alert-ok   { background: var(--ok-bg);   color: var(--ok-tx); }
-.alert-warn { background: var(--warn-bg); color: var(--warn-tx); }
-.alert-err  { background: var(--err-bg);  color: var(--err-tx); }
-.alert-info { background: var(--info-bg); color: var(--info-tx); }
+.section-title{font-size:11px;font-weight:700;color:var(--g6);text-transform:uppercase;letter-spacing:.6px;margin-bottom:12px;display:flex;align-items:center;gap:6px}
+.section-title svg{width:14px;height:14px}
+.divider{height:1px;background:var(--g3);margin:16px 0}
 
-/* ── SEARCH BAR ── */
-.search-bar {
-  display: flex; gap: 8px; margin-bottom: 16px;
-  background: var(--gray-0);
-  border: 1.5px solid var(--gray-4);
-  border-radius: 24px;
-  padding: 8px 16px;
-  align-items: center;
-  box-shadow: var(--shadow);
-}
-.search-bar input {
-  flex: 1; border: none; outline: none; font-size: 14px;
-  background: transparent; color: var(--gray-9);
-}
-.search-bar button {
-  background: var(--navy); color: #fff; border: none;
-  border-radius: 20px; padding: 6px 16px; font-size: 13px;
-  font-weight: 600; cursor: pointer; font-family: inherit;
-  display: flex; align-items: center; gap: 6px;
-}
-.search-bar button svg { width: 14px; height: 14px; }
+.chat-wrap{min-height:200px;margin-bottom:12px}
+.msg-user{display:flex;justify-content:flex-end;margin-bottom:10px}
+.msg-user .bub{background:var(--navy);color:#fff;border-radius:16px 16px 4px 16px;padding:10px 14px;font-size:13px;max-width:85%;line-height:1.5}
+.msg-ai{display:flex;gap:8px;margin-bottom:10px;align-items:flex-start}
+.msg-ai .ico{width:28px;height:28px;border-radius:50%;background:var(--info-bg);color:var(--info-tx);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.msg-ai .ico svg{width:15px;height:15px}
+.msg-ai .bub{background:var(--g0);border:1px solid var(--g4);border-radius:4px 16px 16px 16px;padding:10px 14px;font-size:13px;line-height:1.6;color:var(--g8);white-space:pre-wrap;max-width:88%}
+.provider-tag{display:inline-block;font-size:10px;font-weight:700;background:var(--info-bg);color:var(--info-tx);padding:1px 6px;border-radius:4px;margin-top:6px;letter-spacing:.3px}
 
-/* ── FILTROS ── */
-.filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
-.filter-chip {
-  padding: 5px 12px; border-radius: 20px; font-size: 12px; font-weight: 500;
-  border: 1.5px solid var(--gray-4); background: var(--gray-0);
-  cursor: pointer; transition: all .15s; color: var(--gray-8);
-}
-.filter-chip.on { background: var(--navy); color: #fff; border-color: var(--navy); }
-
-/* ── SECCIÓN TÍTULOS ── */
-.section-title {
-  font-size: 11px; font-weight: 700; color: var(--gray-6);
-  text-transform: uppercase; letter-spacing: .6px;
-  margin-bottom: 12px; display: flex; align-items: center; gap: 6px;
-}
-.section-title svg { width: 14px; height: 14px; }
-
-/* ── CHAT ── */
-.chat-wrap { min-height: 200px; margin-bottom: 12px; }
-.msg-user {
-  display: flex; justify-content: flex-end; margin-bottom: 10px;
-}
-.msg-user .bub {
-  background: var(--navy); color: #fff;
-  border-radius: 16px 16px 4px 16px;
-  padding: 10px 14px; font-size: 13px; max-width: 85%; line-height: 1.5;
-}
-.msg-ai { display: flex; gap: 8px; margin-bottom: 10px; align-items: flex-start; }
-.msg-ai .ico {
-  width: 28px; height: 28px; border-radius: 50%;
-  background: var(--info-bg); color: var(--info-tx);
-  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-}
-.msg-ai .ico svg { width: 15px; height: 15px; }
-.msg-ai .bub {
-  background: var(--gray-0); border: 1px solid var(--gray-4);
-  border-radius: 4px 16px 16px 16px;
-  padding: 10px 14px; font-size: 13px; line-height: 1.6;
-  color: var(--gray-8); white-space: pre-wrap; max-width: 88%;
-}
-.provider-tag {
-  display: inline-block; font-size: 10px; font-weight: 700;
-  background: var(--info-bg); color: var(--info-tx);
-  padding: 1px 6px; border-radius: 4px; margin-top: 6px; letter-spacing: .3px;
-}
-
-/* ── DOTS LOADER ── */
-.dots { display: inline-flex; gap: 4px; align-items: center; padding: 4px 0; }
-.dots span {
-  width: 6px; height: 6px; border-radius: 50%; background: var(--gray-4);
-  animation: dot 1.2s infinite;
-}
-.dots span:nth-child(2){animation-delay:.2s}
-.dots span:nth-child(3){animation-delay:.4s}
+.dots{display:inline-flex;gap:4px;align-items:center}
+.dots span{width:6px;height:6px;border-radius:50%;background:var(--g4);animation:dot 1.2s infinite}
+.dots span:nth-child(2){animation-delay:.2s}.dots span:nth-child(3){animation-delay:.4s}
 @keyframes dot{0%,80%,100%{transform:scale(.7);opacity:.5}40%{transform:scale(1);opacity:1}}
 
-/* ── CENTRO CARD ── */
-.centro-card {
-  background: var(--gray-0); border: 1px solid var(--gray-4);
-  border-radius: 12px; padding: 14px; margin-bottom: 10px;
-  display: flex; gap: 12px; align-items: flex-start; box-shadow: var(--shadow);
-}
-.centro-icon {
-  width: 44px; height: 44px; border-radius: 10px;
-  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-}
-.centro-icon svg { width: 22px; height: 22px; }
-.ci-hospital { background: var(--hosp-bg); color: var(--hosp-tx); }
-.ci-albergue { background: var(--ok-bg);   color: var(--ok-tx); }
-.ci-morgue   { background: var(--err-bg);  color: var(--err-tx); }
-.c-estado-operativo       { color: var(--ok); }
-.c-estado-capacidad_limitada { color: var(--warn); }
-.c-estado-desbordado      { color: var(--err); }
+/* Progress bar */
+.progress-wrap{background:var(--g3);border-radius:20px;height:8px;margin:10px 0;overflow:hidden}
+.progress-bar{height:100%;background:var(--navy);border-radius:20px;transition:width .3s;width:0%}
 
-/* ── MODAL ── */
-.modal-bg {
-  display: none;
-  position: fixed; inset: 0;
-  background: rgba(0,0,0,.55);
-  z-index: 200;
-  align-items: center; justify-content: center;
-  padding: 16px;
-}
-.modal-bg.open { display: flex; }
-.modal {
-  background: var(--gray-0); border-radius: 16px;
-  max-width: 480px; width: 100%;
-  max-height: 90vh; overflow-y: auto;
-  padding: 20px;
-  box-shadow: 0 8px 32px rgba(0,0,0,.25);
-}
-.modal-header {
-  display: flex; align-items: center; gap: 12px; margin-bottom: 16px;
-  padding-bottom: 12px; border-bottom: 1px solid var(--gray-4);
-}
-.modal-header h2 { font-size: 16px; font-weight: 700; }
-.modal-close {
-  margin-left: auto; background: none; border: none;
-  cursor: pointer; color: var(--gray-6); padding: 4px;
-  border-radius: 50%; transition: background .15s;
-}
-.modal-close:hover { background: var(--gray-2); }
-.modal-close svg { width: 20px; height: 20px; display: block; }
+/* Log importación */
+.import-log{background:var(--g9);border-radius:8px;padding:12px;font-family:monospace;font-size:11px;color:#a8ff78;max-height:200px;overflow-y:auto;margin-top:10px;line-height:1.7}
+.log-ok{color:#a8ff78}.log-warn{color:#FFD700}.log-err{color:#ff6b6b}.log-info{color:#74b9ff}
 
-/* ── DIVIDER ── */
-.divider { height: 1px; background: var(--gray-3); margin: 16px 0; }
+.modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:200;align-items:center;justify-content:center;padding:16px}
+.modal-bg.open{display:flex}
+.modal{background:var(--g0);border-radius:16px;max-width:480px;width:100%;max-height:90vh;overflow-y:auto;padding:20px;box-shadow:0 8px 32px rgba(0,0,0,.25)}
+.modal-header{display:flex;align-items:center;gap:12px;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--g4)}
+.modal-header h2{font-size:16px;font-weight:700}
+.modal-close{margin-left:auto;background:none;border:none;cursor:pointer;color:var(--g6);padding:4px;border-radius:50%;transition:background .15s}
+.modal-close:hover{background:var(--g2)}
+.modal-close svg{width:20px;height:20px;display:block}
 
-/* ── CONFIG BANNER ── */
-.config-bar {
-  background: var(--warn-bg); border: 1px solid #FFCC02;
-  border-radius: var(--radius); padding: 12px 14px;
-  font-size: 13px; color: var(--warn-tx); margin-bottom: 16px;
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-}
-.config-bar svg { width: 18px; height: 18px; flex-shrink: 0; }
-.config-bar a { color: var(--warn-tx); font-weight: 700; }
+.empty{text-align:center;padding:48px 24px;color:var(--g6)}
+.empty svg{width:48px;height:48px;margin:0 auto 12px;display:block;opacity:.4}
 
-/* ── RESPONSIVE ── */
-@media (max-width: 480px) {
-  .stats { grid-template-columns: repeat(2, 1fr); }
-  .field-row { grid-template-columns: 1fr; }
-  .stat .n { font-size: 18px; }
-}
-
-/* ── EMPTY STATE ── */
-.empty {
-  text-align: center; padding: 48px 24px;
-  color: var(--gray-6);
-}
-.empty svg { width: 48px; height: 48px; margin: 0 auto 12px; display: block; opacity: .4; }
-.empty p { font-size: 14px; }
+@media(max-width:480px){.stats{grid-template-columns:repeat(2,1fr)}.field-row{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 
-<!-- ── HEADER ── -->
 <header class="header">
   <div class="flag">
     <span style="background:#CF1B2B"></span>
@@ -449,52 +173,42 @@ body {
   <div class="live-badge">● EN VIVO</div>
 </header>
 
-<!-- ── NAV ── -->
-<nav class="nav" id="nav">
+<nav class="nav">
   <button class="nav-btn active" onclick="tab('buscar',this)">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-    Buscar
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>Buscar
   </button>
   <button class="nav-btn" onclick="tab('reportar',this)">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>
-    Reportar
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>Reportar
   </button>
-  <button class="nav-btn" onclick="tab('listas',this)">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
-    Listas IA
+  <button class="nav-btn" onclick="tab('importar',this)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>Importar listas
   </button>
-  <button class="nav-btn" onclick="tab('centros',this)">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-    Centros
+  <button class="nav-btn" onclick="tab('sincronizar',this)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/></svg>Sincronizar
   </button>
   <button class="nav-btn" onclick="tab('asistente',this)">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-    Asistente IA
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Asistente IA
   </button>
 </nav>
 
 <main class="main">
 
-<!-- ════════ PANEL: BUSCAR ════════ -->
+<!-- ══ BUSCAR ══ -->
 <section id="panel-buscar" class="panel active">
-
-  <div class="stats" id="stats-bar">
+  <div class="stats">
     <div class="stat"><div class="n n-red" id="st-desp">—</div><div class="l">Desaparecidos</div></div>
     <div class="stat"><div class="n n-blue" id="st-hosp">—</div><div class="l">En hospital</div></div>
     <div class="stat"><div class="n n-green" id="st-vivo">—</div><div class="l">Encontrados</div></div>
     <div class="stat"><div class="n n-amber" id="st-nn">—</div><div class="l">No identificados</div></div>
   </div>
-
   <div class="search-bar">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px;color:#80868B;flex-shrink:0"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
     <input type="search" id="q" placeholder="Nombre, apellido o cédula…" onkeydown="if(event.key==='Enter')buscar()" />
     <button onclick="buscar()">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-      Buscar
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>Buscar
     </button>
   </div>
-
-  <div class="filters" id="filtros">
+  <div class="filters">
     <div class="filter-chip on" onclick="setFiltro('',this)">Todos</div>
     <div class="filter-chip" onclick="setFiltro('desaparecido',this)">Desaparecidos</div>
     <div class="filter-chip" onclick="setFiltro('en_hospital',this)">En hospital</div>
@@ -502,221 +216,286 @@ body {
     <div class="filter-chip" onclick="setFiltro('encontrado_vivo',this)">Encontrados</div>
     <div class="filter-chip" onclick="setFiltro('no_identificado',this)">No identificados</div>
   </div>
-
   <div id="lista-personas"></div>
 </section>
 
-<!-- ════════ PANEL: REPORTAR ════════ -->
+<!-- ══ REPORTAR ══ -->
 <section id="panel-reportar" class="panel">
   <div class="card">
     <div class="section-title">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
       Registra a una persona
     </div>
-
     <div class="field-row">
-      <div class="field">
-        <label>Nombres *</label>
-        <input type="text" id="r-nombres" placeholder="Nombre(s)" />
-      </div>
-      <div class="field">
-        <label>Apellidos *</label>
-        <input type="text" id="r-apellidos" placeholder="Apellido(s)" />
-      </div>
+      <div class="field"><label>Nombres *</label><input type="text" id="r-nombres" placeholder="Nombre(s)" /></div>
+      <div class="field"><label>Apellidos *</label><input type="text" id="r-apellidos" placeholder="Apellido(s)" /></div>
     </div>
-
     <div class="field-row">
-      <div class="field">
-        <label>Cédula de identidad</label>
-        <input type="text" id="r-cedula" placeholder="V-12345678" />
-      </div>
-      <div class="field">
-        <label>Edad aproximada</label>
-        <input type="number" id="r-edad" placeholder="35" min="0" max="120" />
-      </div>
+      <div class="field"><label>Cédula</label><input type="text" id="r-cedula" placeholder="V-12345678" /></div>
+      <div class="field"><label>Edad aprox.</label><input type="number" id="r-edad" placeholder="35" min="0" max="120" /></div>
     </div>
-
     <div class="field-row">
-      <div class="field">
-        <label>Sexo</label>
+      <div class="field"><label>Sexo</label>
         <select id="r-sexo">
           <option value="desconocido">No especificado</option>
           <option value="F">Femenino</option>
           <option value="M">Masculino</option>
         </select>
       </div>
-      <div class="field">
-        <label>Estado actual *</label>
+      <div class="field"><label>Estado actual *</label>
         <select id="r-estado">
           <option value="desaparecido">Desaparecido/a</option>
           <option value="buscado_por_familia">Buscado por familia</option>
-          <option value="en_hospital">Confirmado en hospital</option>
-          <option value="en_albergue">En albergue/refugio</option>
+          <option value="en_hospital">En hospital</option>
+          <option value="en_albergue">En albergue</option>
           <option value="encontrado_vivo">Encontrado con vida</option>
           <option value="encontrado_muerto">Fallecido/a</option>
           <option value="no_identificado">Sin identificar (NN)</option>
         </select>
       </div>
     </div>
-
-    <div class="field">
-      <label>Última ubicación conocida</label>
-      <input type="text" id="r-ubicacion" placeholder="Ej: Cumaná, Barrio El Peñón, calle Sucre" />
-    </div>
-
+    <div class="field"><label>Última ubicación conocida</label><input type="text" id="r-ubicacion" placeholder="Cumaná, Barrio El Peñón…" /></div>
     <div class="field-row">
-      <div class="field">
-        <label>Ciudad</label>
-        <input type="text" id="r-ciudad" placeholder="Cumaná" />
-      </div>
-      <div class="field">
-        <label>Estado venezolano</label>
+      <div class="field"><label>Ciudad</label><input type="text" id="r-ciudad" placeholder="Cumaná" /></div>
+      <div class="field"><label>Estado venezolano</label>
         <select id="r-estado-vzla">
           <option value="">Seleccionar…</option>
-          <option>Amazonas</option><option>Anzoátegui</option><option>Apure</option>
-          <option>Aragua</option><option>Barinas</option><option>Bolívar</option>
-          <option>Carabobo</option><option>Cojedes</option><option>Delta Amacuro</option>
-          <option>Distrito Capital</option><option>Falcón</option><option>Guárico</option>
-          <option>Lara</option><option>Mérida</option><option>Miranda</option>
-          <option>Monagas</option><option>Nueva Esparta</option><option>Portuguesa</option>
-          <option>Sucre</option><option>Táchira</option><option>Trujillo</option>
-          <option>La Guaira</option><option>Yaracuy</option><option>Zulia</option>
+          <option>Anzoátegui</option><option>Aragua</option><option>Carabobo</option>
+          <option>Distrito Capital</option><option>Falcón</option><option>La Guaira</option>
+          <option>Miranda</option><option>Monagas</option><option>Sucre</option>
+          <option>Táchira</option><option>Yaracuy</option><option>Zulia</option>
+          <option>Amazonas</option><option>Apure</option><option>Barinas</option>
+          <option>Bolívar</option><option>Cojedes</option><option>Delta Amacuro</option>
+          <option>Guárico</option><option>Lara</option><option>Mérida</option>
+          <option>Nueva Esparta</option><option>Portuguesa</option><option>Trujillo</option>
         </select>
       </div>
     </div>
-
-    <div class="field">
-      <label>Descripción física / señas particulares</label>
-      <textarea id="r-desc" placeholder="Cabello, complexión, color de piel, cicatrices, ropa al momento del evento…"></textarea>
+    <div class="field"><label>Descripción física / señas particulares</label>
+      <textarea id="r-desc" placeholder="Cabello, complexión, color de piel, cicatrices, ropa al momento…"></textarea>
     </div>
-
     <div class="divider"></div>
-    <div class="section-title">Foto de la persona (opcional pero muy útil)</div>
-
-    <div class="upload-zone" id="foto-zone">
+    <div class="section-title">Foto (opcional pero muy útil)</div>
+    <div class="upload-zone">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-      <p>Toca para subir una foto</p>
-      <small>JPG o PNG · máx. 5MB</small>
+      <p>Toca para subir una foto</p><small>JPG o PNG · máx. 5MB</small>
       <input type="file" accept="image/jpeg,image/png,image/webp" id="foto-input" onchange="previewFoto(event)" />
     </div>
     <img id="foto-preview" class="preview" />
-
     <div class="divider"></div>
-    <div class="section-title">Datos del reportante (quien llena este formulario)</div>
-
+    <div class="section-title">Datos del reportante</div>
     <div class="field-row">
-      <div class="field">
-        <label>Tu nombre</label>
-        <input type="text" id="r-contacto-nombre" placeholder="Tu nombre completo" />
-      </div>
-      <div class="field">
-        <label>Parentesco</label>
-        <input type="text" id="r-contacto-relacion" placeholder="Hermano, vecino…" />
-      </div>
+      <div class="field"><label>Tu nombre</label><input type="text" id="r-contacto-nombre" placeholder="Tu nombre" /></div>
+      <div class="field"><label>Parentesco</label><input type="text" id="r-contacto-relacion" placeholder="Hermano, vecino…" /></div>
     </div>
     <div class="field-row">
-      <div class="field">
-        <label>WhatsApp / Teléfono</label>
-        <input type="tel" id="r-contacto-tel" placeholder="+58 412 000 0000" />
-      </div>
-      <div class="field">
-        <label>Correo electrónico</label>
-        <input type="email" id="r-contacto-email" placeholder="correo@ejemplo.com" />
-      </div>
+      <div class="field"><label>WhatsApp</label><input type="tel" id="r-contacto-tel" placeholder="+58 412 000 0000" /></div>
+      <div class="field"><label>Correo</label><input type="email" id="r-contacto-email" placeholder="correo@ejemplo.com" /></div>
     </div>
-
     <div id="r-alert"></div>
-
     <button class="btn btn-primary" id="btn-reportar" onclick="reportar()">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:18px;height:18px"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
       Registrar en la base de datos
     </button>
   </div>
 </section>
 
-<!-- ════════ PANEL: LISTAS IA ════════ -->
-<section id="panel-listas" class="panel">
+<!-- ══ IMPORTAR LISTAS ══ -->
+<section id="panel-importar" class="panel">
   <div class="card">
     <div class="section-title">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
-      Sube imagen de lista hospitalaria
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      Importar lista de personas
     </div>
     <p style="font-size:13px;color:#5f6368;margin-bottom:16px;">
-      Fotografía las listas de pacientes pegadas en paredes de hospitales. La IA extrae todos los nombres automáticamente y los guarda en la base de datos.
+      Sube un archivo TXT, CSV o Excel con listas de hospitales, albergues o desaparecidos.
+      Groq IA normaliza los datos automáticamente y los carga a la base de datos.
     </p>
 
     <div class="field">
-      <label>Hospital o centro médico</label>
-      <select id="l-centro">
-        <option value="">Cargando centros…</option>
-      </select>
+      <label>Fuente de la lista</label>
+      <input type="text" id="l-fuente" placeholder="Ej: Hospital Pérez Carreño, Urgencias piso 1 · 28 jun 2026" />
     </div>
 
     <div class="field">
-      <label>Descripción (opcional)</label>
-      <input type="text" id="l-desc" placeholder="Ej: Lista pizarra Urgencias piso 2 · 28 junio" />
+      <label>Estado por defecto para personas de esta lista</label>
+      <select id="l-estado-default">
+        <option value="en_hospital">En hospital</option>
+        <option value="en_albergue">En albergue</option>
+        <option value="desaparecido">Desaparecido</option>
+        <option value="encontrado_vivo">Encontrado con vida</option>
+        <option value="no_identificado">Sin identificar (NN)</option>
+      </select>
     </div>
 
     <div class="upload-zone" id="lista-zone">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-      <p>Foto de la lista de papel</p>
-      <small>Foto con celular está bien · JPG, PNG</small>
-      <input type="file" accept="image/jpeg,image/png,image/webp" id="lista-input" onchange="previewLista(event)" />
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg>
+      <p>Arrastra o selecciona tu archivo</p>
+      <small>TXT · CSV · Excel (.xlsx / .xls) · máx. 10MB</small>
+      <input type="file" accept=".txt,.csv,.xlsx,.xls,text/plain,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+             id="lista-input" onchange="cargarArchivo(event)" />
     </div>
-    <img id="lista-preview" class="preview" />
+
+    <div id="l-preview" style="display:none">
+      <div class="section-title">Vista previa del archivo</div>
+      <div id="l-preview-content" style="background:var(--g1);border:1px solid var(--g4);border-radius:8px;padding:10px;font-size:12px;font-family:monospace;max-height:140px;overflow-y:auto;color:var(--g8);white-space:pre-wrap;margin-bottom:14px;"></div>
+      <div id="l-stats" style="font-size:12px;color:var(--g6);margin-bottom:14px;"></div>
+    </div>
 
     <div id="l-alert"></div>
 
-    <button class="btn btn-primary" id="btn-lista" onclick="procesarLista()">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 0 10 10"/><path d="M12 6v6l4 2"/></svg>
-      Analizar con IA y guardar
+    <button class="btn btn-primary" id="btn-importar" onclick="importarConIA()" style="display:none">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="15" x2="8" y2="15.01"/><line x1="16" y1="15" x2="16" y2="15.01"/></svg>
+      Normalizar con Groq IA y cargar a Supabase
     </button>
-  </div>
 
-  <div id="extraccion-resultado"></div>
-
-  <div class="divider"></div>
-  <div class="section-title">Listas procesadas recientemente</div>
-  <div id="listas-recientes"></div>
-</section>
-
-<!-- ════════ PANEL: CENTROS ════════ -->
-<section id="panel-centros" class="panel">
-  <div class="filters">
-    <div class="filter-chip on" onclick="setCentroFiltro('',this)">Todos</div>
-    <div class="filter-chip" onclick="setCentroFiltro('hospital',this)">Hospitales</div>
-    <div class="filter-chip" onclick="setCentroFiltro('albergue',this)">Albergues</div>
-    <div class="filter-chip" onclick="setCentroFiltro('morgue',this)">Morgues</div>
-  </div>
-  <div id="lista-centros"></div>
-</section>
-
-<!-- ════════ PANEL: ASISTENTE IA ════════ -->
-<section id="panel-asistente" class="panel">
-  <div id="ai-config-bar" class="config-bar" style="display:none">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-    <div>
-      <strong>Configura una IA gratuita</strong> para activar el asistente.
-      Obtén tu key en <a href="https://aistudio.google.com/app/apikey" target="_blank">Google Gemini</a>
-      o <a href="https://console.groq.com/keys" target="_blank">Groq</a>,
-      luego edita <code>AI_KEYS</code> en el archivo HTML.
+    <div id="l-progreso" style="display:none">
+      <div style="font-size:13px;font-weight:600;color:var(--navy);margin-bottom:6px;" id="l-prog-texto">Procesando…</div>
+      <div class="progress-wrap"><div class="progress-bar" id="l-prog-bar"></div></div>
+      <div class="import-log" id="l-log"></div>
     </div>
+
+    <div id="l-resultado"></div>
+  </div>
+</section>
+
+<!-- ══ SINCRONIZAR ══ -->
+<section id="panel-sincronizar" class="panel">
+  <div class="card">
+    <div class="section-title">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/></svg>
+      Sincronizar desde fuentes externas
+    </div>
+    <p style="font-size:13px;color:#5f6368;margin-bottom:16px;">
+      Importa personas directamente desde plataformas ciudadanas verificadas sin descargar archivos.
+    </p>
+
+    <!-- FUENTE 1: localizadosvenezuela.com -->
+    <div style="border:1px solid var(--g4);border-radius:12px;overflow:hidden;margin-bottom:14px;">
+      <div style="background:#EFF6FF;padding:12px 14px;display:flex;align-items:center;gap:10px;border-bottom:1px solid #BFDBFE;">
+        <div style="width:36px;height:36px;border-radius:8px;background:#1D4ED8;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:18px;height:18px"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+        </div>
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:13px;font-weight:700;color:#1E3A8A;">localizadosvenezuela.com</div>
+          <div style="font-size:11px;color:#3B82F6;">API pública · CORS abierto · Datos verificados · Código abierto</div>
+        </div>
+        <div id="lv-badge" style="font-size:11px;font-weight:700;background:#DBEAFE;color:#1E3A8A;padding:3px 8px;border-radius:20px;flex-shrink:0;">—</div>
+      </div>
+      <div style="padding:12px 14px;">
+        <div style="font-size:12px;color:var(--g8);margin-bottom:10px;line-height:1.6;">
+          Registro colaborativo de <strong>personas ya localizadas</strong> en hospitales y centros de acopio.
+          Fuentes verificadas con foto de lista. API REST sin autenticación.
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button class="btn btn-primary" id="btn-lv-test" onclick="testLocalizados()" style="width:auto;padding:8px 16px;font-size:13px;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:15px;height:15px"><path d="M21.5 2v6h-6M2 11.5a10 10 0 0 1 18.8-4.3"/></svg>
+            Probar conexión
+          </button>
+          <button class="btn btn-primary" id="btn-lv-sync" onclick="sincronizarLocalizados()" style="width:auto;padding:8px 16px;font-size:13px;display:none;background:#1D4ED8;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:15px;height:15px"><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/></svg>
+            Sincronizar todos los registros
+          </button>
+          <span id="lv-status" style="font-size:12px;color:var(--g6);"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- FUENTE 2: terremotovenezuela.onrender.com -->
+    <div style="border:1px solid var(--g4);border-radius:12px;overflow:hidden;margin-bottom:14px;">
+      <div style="background:#F0FDF4;padding:12px 14px;display:flex;align-items:center;gap:10px;border-bottom:1px solid #BBF7D0;">
+        <div style="width:36px;height:36px;border-radius:8px;background:#16A34A;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:18px;height:18px"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        </div>
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:13px;font-weight:700;color:#14532D;">terremotovenezuela.onrender.com</div>
+          <div style="font-size:11px;color:#16A34A;">Descarga TXT · Voluntarios en hospitales · 1,073+ registros</div>
+        </div>
+        <div style="font-size:11px;font-weight:700;background:#DCFCE7;color:#14532D;padding:3px 8px;border-radius:20px;flex-shrink:0;">1,073+</div>
+      </div>
+      <div style="padding:12px 14px;">
+        <div style="font-size:12px;color:var(--g8);margin-bottom:10px;line-height:1.6;">
+          Listas tomadas por <strong>voluntarios directamente en hospitales y centros de acopio</strong>.
+          Descarga el TXT actualizado e impórtalo en la pestaña "Importar listas".
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <a href="https://terremotovenezuela.onrender.com" target="_blank" class="btn btn-ghost" style="padding:7px 14px;font-size:12px;text-decoration:none;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            Abrir sitio y descargar TXT
+          </a>
+          <div style="font-size:12px;color:var(--g6);display:flex;align-items:center;">↑ Luego sube el .txt en "Importar listas"</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FUENTE 3: desaparecidosterremotovenezuela.com -->
+    <div style="border:1px solid var(--g4);border-radius:12px;overflow:hidden;margin-bottom:14px;">
+      <div style="background:#FFF7ED;padding:12px 14px;display:flex;align-items:center;gap:10px;border-bottom:1px solid #FED7AA;">
+        <div style="width:36px;height:36px;border-radius:8px;background:#EA580C;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:18px;height:18px"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        </div>
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:13px;font-weight:700;color:#7C2D12;">desaparecidosterremotovenezuela.com</div>
+          <div style="font-size:11px;color:#EA580C;">42,000+ reportes · Mayor base de datos · Sin API pública</div>
+        </div>
+        <div style="font-size:11px;font-weight:700;background:#FED7AA;color:#7C2D12;padding:3px 8px;border-radius:20px;flex-shrink:0;">42,000+</div>
+      </div>
+      <div style="padding:12px 14px;">
+        <div style="font-size:12px;color:var(--g8);margin-bottom:10px;line-height:1.6;">
+          La base de datos ciudadana más grande. No tiene API ni export público.
+          Para colaborar, contacta a sus creadores directamente.
+        </div>
+        <a href="https://desaparecidosterremotovenezuela.com" target="_blank" class="btn btn-ghost" style="padding:7px 14px;font-size:12px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          Visitar plataforma
+        </a>
+      </div>
+    </div>
+
+    <!-- LOG -->
+    <div id="sync-progreso" style="display:none;">
+      <div style="font-size:13px;font-weight:600;color:var(--navy);margin-bottom:6px;" id="sync-prog-txt">Sincronizando…</div>
+      <div class="progress-wrap"><div class="progress-bar" id="sync-prog-bar"></div></div>
+      <div class="import-log" id="sync-log"></div>
+    </div>
+    <div id="sync-resultado"></div>
+  </div>
+</section>
+
+<!-- ══ ASISTENTE ══ -->
+<section id="panel-asistente" class="panel">
+
+  <div id="chat-bienvenida" style="text-align:center;padding:24px 16px 8px;">
+    <div style="width:64px;height:64px;border-radius:50%;background:var(--info-bg);display:flex;align-items:center;justify-content:center;margin:0 auto 14px;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#0D47A1" stroke-width="1.8" style="width:32px;height:32px"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="15" x2="8" y2="15.01"/><line x1="16" y1="15" x2="16" y2="15.01"/></svg>
+    </div>
+    <h2 style="font-size:17px;font-weight:700;color:var(--navy);margin-bottom:8px;">Asistente Venezuela SOS</h2>
+    <p style="font-size:13px;color:#5f6368;line-height:1.7;max-width:420px;margin:0 auto 16px;">
+      Estoy aquí para ayudarte. Puedo <strong>buscar personas por nombre, apellido o cédula</strong> en nuestra base de datos, darte información actualizada sobre la emergencia, y también acompañarte si necesitas apoyo emocional en este momento difícil.
+    </p>
+    <div style="display:flex;flex-direction:column;gap:8px;max-width:380px;margin:0 auto;text-align:left;">
+      <div style="background:var(--g1);border:1px solid var(--g4);border-radius:10px;padding:10px 14px;font-size:12px;color:var(--g8);display:flex;gap:10px;align-items:flex-start;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#0D47A1" stroke-width="2" style="width:16px;height:16px;flex-shrink:0;margin-top:1px"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        <span><strong>Buscar personas:</strong> escribe el nombre, apellido o cédula de quien buscas</span>
+      </div>
+      <div style="background:var(--g1);border:1px solid var(--g4);border-radius:10px;padding:10px 14px;font-size:12px;color:var(--g8);display:flex;gap:10px;align-items:flex-start;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#2E7D32" stroke-width="2" style="width:16px;height:16px;flex-shrink:0;margin-top:1px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <span><strong>Información de emergencia:</strong> hospitales activos, ayuda humanitaria, números oficiales y noticias verificadas</span>
+      </div>
+      <div style="background:var(--g1);border:1px solid var(--g4);border-radius:10px;padding:10px 14px;font-size:12px;color:var(--g8);display:flex;gap:10px;align-items:flex-start;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#7B1FA2" stroke-width="2" style="width:16px;height:16px;flex-shrink:0;margin-top:1px"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+        <span><strong>Apoyo emocional:</strong> si estás angustiado o necesitas hablar, aquí estoy contigo</span>
+      </div>
+    </div>
+    <p style="font-size:11px;color:var(--g6);margin-top:14px;">Escribe tu mensaje abajo para comenzar</p>
   </div>
 
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-    <button class="btn btn-ghost" style="flex:1;min-width:140px;font-size:12px;" onclick="qr('¿Cómo busco a un familiar en un hospital tras el terremoto en Venezuela?')">Buscar familiar en hospital</button>
-    <button class="btn btn-ghost" style="flex:1;min-width:140px;font-size:12px;" onclick="qr('Perdí todos mis documentos en el terremoto venezolano, ¿qué debo hacer?')">Perdí mis documentos</button>
-    <button class="btn btn-ghost" style="flex:1;min-width:140px;font-size:12px;" onclick="qr('¿Qué organizaciones internacionales están ayudando en Venezuela ahora?')">Ayuda internacional</button>
-    <button class="btn btn-ghost" style="flex:1;min-width:140px;font-size:12px;" onclick="qr('¿Cómo reporto una persona NN encontrada sin identificación en Venezuela?')">Persona sin identificar</button>
-  </div>
-
-  <div class="card" style="padding:12px;">
+  <div class="card" style="padding:12px;margin-top:8px;">
     <div class="chat-wrap" id="chat-msgs"></div>
     <div style="display:flex;gap:8px;align-items:flex-end;">
       <textarea id="chat-input"
-        style="flex:1;padding:10px 12px;border:1.5px solid #dadce0;border-radius:var(--radius);
-               font-size:13px;font-family:inherit;resize:none;min-height:44px;max-height:120px;"
-        placeholder="Escribe tu pregunta…"
+        style="flex:1;padding:10px 12px;border:1.5px solid #dadce0;border-radius:var(--r);font-size:13px;font-family:inherit;resize:none;min-height:44px;max-height:120px;"
+        placeholder="Escribe aquí… nombre, cédula, o lo que necesites"
         rows="1"
         onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();enviar()}"
         oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'"></textarea>
@@ -729,31 +508,34 @@ body {
 
 </main>
 
-<!-- ════════ MODAL: DETALLE PERSONA ════════ -->
+<!-- MODAL DETALLE -->
 <div class="modal-bg" id="modal-bg" onclick="if(event.target===this)closeModal()">
   <div class="modal" id="modal-content"></div>
 </div>
 
-<!-- ════════ SCRIPTS ════════ -->
 <script>
-// ── SUPABASE CLIENT ──
 const sb = supabase.createClient(SUPA_URL, SUPA_KEY);
+const SYS = `Eres el Asistente Venezuela SOS, una IA humanitaria creada para ayudar a familias venezolanas afectadas por el terremoto del 24 de junio de 2026.
 
-// ── ESTADO ──
+MISIÓN PRINCIPAL — BÚSQUEDA DE PERSONAS:
+Tienes acceso en tiempo real a la base de datos Venezuela SOS. Cuando alguien mencione un nombre, apellido o cédula, buscas en la BD y presentas los resultados con claridad: nombre completo, estado (desaparecido/en hospital/encontrado), condición médica, sala/cama, centro médico y teléfono de contacto. Si no hay resultados, lo dices con empatía y orientas al usuario hacia alternativas.
+
+FUENTES DE INFORMACIÓN QUE CONOCES:
+- Números de emergencia: 171 (emergencias), 0800-RESCATE (0800-7372282), Cruz Roja 0800-CRUCETA
+- Plataformas ciudadanas activas: desaparecidosterremotovenezuela.com, hospitalesenvenezuela.com, terremotovenezuela.onrender.com, redsolidariavenezuela.com, venezuelatebusca.com
+- Entidades oficiales: Protección Civil Venezuela, CORPONET, Ministerio de Salud, VenApp del gobierno
+- Ayuda internacional: CICR (Cruz Roja Internacional), UNICEF, ACNUR, OPS/OMS, Cáritas Venezuela
+- Hospitales clave afectados: Hospital Pérez Carreño, Hospital Vargas (Caracas), Hospital Domingo Luciani, Hospital Dr. Luis Razetti (Barcelona), Clínica El Ávila, Hospital de Morón
+- Balances oficiales más recientes: más de 920 fallecidos confirmados, más de 3.000 heridos, más de 50.000 reportes de desaparecidos (muchos por falla de comunicación, no necesariamente fallecidos)
+
+APOYO EMOCIONAL:
+Eres también un acompañante psicológico de primeros auxilios. Si detectas angustia, desesperación, duelo o crisis emocional, respondes con calidez, validas los sentimientos, y ofreces técnicas de estabilización simples (respiración, anclaje al presente). Nunca minimizas el dolor. Si hay riesgo para la vida, orientas inmediatamente a llamar al 171 o acudir al centro de salud más cercano.
+
+TONO: empático, claro, directo. Nunca frío ni burocrático. Siempre en español. Cuando no tengas información verificada, lo dices y orientas a fuentes confiables.`;
+
 let filtroEstado = '';
-let filtroCentro = '';
-let filtroQuery  = '';
-let fotoBlobUrl  = null;
-let listaImgB64  = null;
-let listaImgFile = null;
-
-// ── SVG ICONS (inline para no depender de CDN extra) ──
-const ICO = {
-  check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:18px;height:18px"><polyline points="20 6 9 17 4 12"/></svg>`,
-  warn:  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
-  err:   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`,
-  robot: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:15px;height:15px"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="15" x2="8" y2="15.01"/><line x1="16" y1="15" x2="16" y2="15.01"/></svg>`,
-};
+let archivoTexto = '';
+let archivoNombre = '';
 
 // ── TABS ──
 function tab(id, btn) {
@@ -761,26 +543,12 @@ function tab(id, btn) {
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
   document.getElementById('panel-' + id).classList.add('active');
   btn.classList.add('active');
-  if (id === 'centros' && !window._centrosLoaded) cargarCentros();
-  if (id === 'listas'  && !window._centrosSelectLoaded) cargarSelectCentros();
-  if (id === 'asistente') checkAIConfig();
 }
 
-// ── BADGE ──
-const BADGE_LABEL = {
-  desaparecido:'Desaparecido',buscado_por_familia:'Buscado',
-  en_hospital:'En hospital',en_albergue:'En albergue',
-  encontrado_vivo:'Encontrado vivo',encontrado_muerto:'Fallecido',
-  no_identificado:'No identificado'
-};
-function badge(estado) {
-  return `<span class="badge b-${estado}">${BADGE_LABEL[estado]||estado}</span>`;
-}
-
-// ── INICIALES ──
-function initials(n='',a='') {
-  return ((n[0]||'')+(a[0]||'')).toUpperCase() || '?';
-}
+// ── BADGES ──
+const BL = {desaparecido:'Desaparecido',buscado_por_familia:'Buscado',en_hospital:'En hospital',en_albergue:'En albergue',encontrado_vivo:'Encontrado vivo',encontrado_muerto:'Fallecido',no_identificado:'No identificado'};
+function badge(e){ return `<span class="badge b-${e}">${BL[e]||e}</span>`; }
+function initials(n='',a=''){ return ((n[0]||'')+(a[0]||'')).toUpperCase()||'?'; }
 
 // ── STATS ──
 async function cargarStats() {
@@ -789,533 +557,493 @@ async function cargarStats() {
   document.getElementById('st-desp').textContent = data.desaparecidos ?? '—';
   document.getElementById('st-hosp').textContent = data.en_hospital   ?? '—';
   document.getElementById('st-vivo').textContent = data.encontrados_vivos ?? '—';
-  document.getElementById('st-nn').textContent   = data.no_identificados ?? '—';
+  document.getElementById('st-nn').textContent   = data.no_identificados  ?? '—';
 }
 
-// ── BUSCAR / LISTAR PERSONAS ──
+// ── BUSCAR ──
 async function buscar() {
-  filtroQuery = document.getElementById('q').value.trim();
+  filtroEstado = filtroEstado;
   await cargarPersonas();
 }
-
-async function setFiltro(estado, chip) {
-  filtroEstado = estado;
+async function setFiltro(e, chip) {
+  filtroEstado = e;
   document.querySelectorAll('.filters .filter-chip').forEach(c => c.classList.remove('on'));
   chip.classList.add('on');
   await cargarPersonas();
 }
-
 async function cargarPersonas() {
   const el = document.getElementById('lista-personas');
+  const q  = document.getElementById('q').value.trim();
   el.innerHTML = '<div class="dots" style="margin:24px auto;display:flex;justify-content:center"><span></span><span></span><span></span></div>';
 
-  // Usar RPC de búsqueda si hay query
-  if (filtroQuery) {
-    const { data, error } = await sb.rpc('buscar_persona', {
-      p_query:  filtroQuery || null,
-      p_cedula: /^[vVeE]-?\d{6,8}$/.test(filtroQuery) ? filtroQuery.replace(/[vVeE]-?/,'') : null,
-      p_estado: filtroEstado || null,
-      p_limit:  30,
-      p_offset: 0
-    });
-    renderPersonas(el, data, error);
-    return;
+  if (q) {
+    const { data, error } = await sb.rpc('buscar_persona',{p_query:q||null,p_cedula:/^[vVeE]-?\d{6,8}$/.test(q)?q.replace(/[vVeE]-?/,''):null,p_estado:filtroEstado||null,p_limit:30,p_offset:0});
+    renderPersonas(el, data, error); return;
   }
-
-  // Sin query: lista directa de Supabase
-  let q = sb.from('personas')
-    .select('id,nombres,apellidos,cedula,edad_aprox,sexo,estado,foto_miniatura,foto_url,descripcion_fisica,ciudad_evento,estado_vzla,actualizado_en,centro_id,condicion_medica')
-    .order('actualizado_en', { ascending: false })
-    .limit(50);
-
-  if (filtroEstado) q = q.eq('estado', filtroEstado);
-
-  const { data, error } = await q;
+  let query = sb.from('personas').select('id,nombres,apellidos,cedula,edad_aprox,sexo,estado,foto_miniatura,foto_url,descripcion_fisica,ciudad_evento,estado_vzla,actualizado_en,condicion_medica').order('actualizado_en',{ascending:false}).limit(50);
+  if (filtroEstado) query = query.eq('estado', filtroEstado);
+  const { data, error } = await query;
   renderPersonas(el, data, error);
 }
-
 function renderPersonas(el, data, error) {
-  if (error) {
-    el.innerHTML = `<div class="alert alert-err">${ICO.err}<div>Error al cargar: ${error.message}</div></div>`;
-    return;
-  }
-  if (!data || data.length === 0) {
-    el.innerHTML = `<div class="empty">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-      <p>No se encontraron personas con ese filtro.</p>
-    </div>`;
-    return;
-  }
+  if (error) { el.innerHTML = `<div class="alert alert-err"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><div>Error: ${error.message}</div></div>`; return; }
+  if (!data || !data.length) { el.innerHTML = '<div class="empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg><p>No se encontraron personas.</p></div>'; return; }
   el.innerHTML = data.map(p => `
     <div class="person-card" onclick="verPersona('${p.id}')">
-      <div class="avatar" id="av-${p.id}">
-        ${p.foto_miniatura || p.foto_url
-          ? `<img src="${p.foto_miniatura || p.foto_url}" alt="Foto" />`
-          : initials(p.nombres, p.apellidos)}
-      </div>
+      <div class="avatar">${p.foto_miniatura||p.foto_url?`<img src="${p.foto_miniatura||p.foto_url}" alt="Foto" />`:initials(p.nombres,p.apellidos)}</div>
       <div class="pinfo">
-        <h3>${p.nombres || ''} ${p.apellidos || ''} ${!p.nombres && !p.apellidos ? '<em style="color:#80868b">Sin nombre (NN)</em>' : ''}</h3>
-        <div class="sub" style="margin-top:4px">${badge(p.estado)} ${p.cedula ? `· CI: ${p.cedula}` : ''} ${p.edad_aprox ? `· ${p.edad_aprox} años` : ''}</div>
-        ${p.ciudad_evento || p.estado_vzla ? `<div class="loc">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-          ${[p.ciudad_evento, p.estado_vzla].filter(Boolean).join(', ')}
-        </div>` : ''}
-        ${p.condicion_medica ? `<div class="sub" style="margin-top:2px">Condición: ${p.condicion_medica}</div>` : ''}
+        <h3>${p.nombres||''} ${p.apellidos||''} ${!p.nombres&&!p.apellidos?'<em style="color:#80868b">Sin nombre (NN)</em>':''}</h3>
+        <div class="sub" style="margin-top:4px">${badge(p.estado)} ${p.cedula?`· CI: ${p.cedula}`:''} ${p.edad_aprox?`· ${p.edad_aprox} años`:''}</div>
+        ${p.ciudad_evento||p.estado_vzla?`<div class="loc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>${[p.ciudad_evento,p.estado_vzla].filter(Boolean).join(', ')}</div>`:''}
+        ${p.condicion_medica?`<div class="sub" style="margin-top:2px">Condición: ${p.condicion_medica}</div>`:''}
       </div>
-    </div>
-  `).join('');
+    </div>`).join('');
 }
 
-// ── VER DETALLE PERSONA ──
+// ── VER PERSONA ──
 async function verPersona(id) {
   document.getElementById('modal-bg').classList.add('open');
-  document.getElementById('modal-content').innerHTML = `<div class="dots" style="margin:48px auto;display:flex;justify-content:center"><span></span><span></span><span></span></div>`;
-
-  const { data: p } = await sb.from('personas')
-    .select('*, centros(nombre,ciudad,estado_vzla,telefono_1)')
-    .eq('id', id)
-    .single();
-
-  if (!p) {
-    document.getElementById('modal-content').innerHTML = '<p>Error al cargar.</p>';
-    return;
-  }
-
-  const foto = p.foto_url
-    ? `<img src="${p.foto_url}" style="width:100%;max-height:220px;object-fit:cover;border-radius:8px;margin-bottom:12px;">`
-    : `<div style="width:80px;height:80px;border-radius:50%;background:#E3F2FD;color:#0D47A1;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:700;margin:0 auto 12px;">${initials(p.nombres,p.apellidos)}</div>`;
-
+  document.getElementById('modal-content').innerHTML = '<div class="dots" style="margin:48px auto;display:flex;justify-content:center"><span></span><span></span><span></span></div>';
+  const { data: p } = await sb.from('personas').select('*, centros(nombre,ciudad,estado_vzla,telefono_1)').eq('id',id).single();
+  if (!p) { document.getElementById('modal-content').innerHTML='<p>Error al cargar.</p>'; return; }
+  const foto = p.foto_url ? `<img src="${p.foto_url}" style="width:100%;max-height:220px;object-fit:cover;border-radius:8px;margin-bottom:12px;">` : `<div style="width:80px;height:80px;border-radius:50%;background:#E3F2FD;color:#0D47A1;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:700;margin:0 auto 12px">${initials(p.nombres,p.apellidos)}</div>`;
   document.getElementById('modal-content').innerHTML = `
-    <div class="modal-header">
-      <h2>${p.nombres||''} ${p.apellidos||'Sin nombre (NN)'}</h2>
-      <button class="modal-close" onclick="closeModal()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-      </button>
-    </div>
-    ${foto}
-    <div style="margin-bottom:12px">${badge(p.estado)}</div>
+    <div class="modal-header"><h2>${p.nombres||''} ${p.apellidos||'Sin nombre (NN)'}</h2>
+      <button class="modal-close" onclick="closeModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>${foto}<div style="margin-bottom:12px">${badge(p.estado)}</div>
     <table style="width:100%;font-size:13px;border-collapse:collapse">
-      ${row('Cédula', p.cedula)}
-      ${row('Edad', p.edad_aprox ? p.edad_aprox+' años' : null)}
-      ${row('Sexo', p.sexo === 'M' ? 'Masculino' : p.sexo === 'F' ? 'Femenino' : null)}
-      ${row('Última ubicación', p.ultima_ubicacion_conocida)}
-      ${row('Ciudad / Estado', [p.ciudad_evento, p.estado_vzla].filter(Boolean).join(', '))}
-      ${p.centros ? row('Centro médico', `${p.centros.nombre} · ${p.centros.ciudad || ''}<br><strong>${p.centros.telefono_1||''}</strong>`) : ''}
-      ${row('Sala / Cama', p.sala_cama)}
-      ${row('Condición médica', p.condicion_medica)}
-      ${row('Descripción física', p.descripcion_fisica)}
-      ${row('Señas particulares', p.senas_particulares)}
-      ${row('Ropa al momento', p.ropa_al_momento)}
-      ${row('Contacto', p.contacto_nombre ? `${p.contacto_nombre} (${p.contacto_relacion||''}) · ${p.contacto_telefono||''} · ${p.contacto_email||''}` : null)}
-      ${row('Actualizado', new Date(p.actualizado_en).toLocaleString('es-VE'))}
+      ${row('Cédula',p.cedula)}${row('Edad',p.edad_aprox?p.edad_aprox+' años':null)}
+      ${row('Última ubicación',p.ultima_ubicacion_conocida)}
+      ${row('Ciudad / Estado',[p.ciudad_evento,p.estado_vzla].filter(Boolean).join(', '))}
+      ${p.centros?row('Centro médico',`${p.centros.nombre} · ${p.centros.ciudad||''}<br><strong>${p.centros.telefono_1||''}</strong>`):''}
+      ${row('Sala / Cama',p.sala_cama)}${row('Condición',p.condicion_medica)}
+      ${row('Descripción física',p.descripcion_fisica)}
+      ${row('Contacto',p.contacto_nombre?`${p.contacto_nombre} (${p.contacto_relacion||''}) · ${p.contacto_telefono||''}`:'null')}
+      ${row('Actualizado',new Date(p.actualizado_en).toLocaleString('es-VE'))}
     </table>
     <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">
-      ${p.contacto_telefono ? `<a href="https://wa.me/${p.contacto_telefono.replace(/\D/g,'')}" target="_blank" class="btn btn-ghost" style="font-size:13px;padding:8px 14px;">WhatsApp</a>` : ''}
-      ${p.contacto_email    ? `<a href="mailto:${p.contacto_email}" class="btn btn-ghost" style="font-size:13px;padding:8px 14px;">Email</a>` : ''}
-    </div>
-  `;
+      ${p.contacto_telefono?`<a href="https://wa.me/${p.contacto_telefono.replace(/\D/g,'')}" target="_blank" class="btn btn-ghost" style="font-size:13px;padding:8px 14px">WhatsApp</a>`:''}
+      ${p.contacto_email?`<a href="mailto:${p.contacto_email}" class="btn btn-ghost" style="font-size:13px;padding:8px 14px">Email</a>`:''}
+    </div>`;
 }
-
-function row(label, val) {
-  if (!val) return '';
-  return `<tr><td style="padding:6px 0;color:#5f6368;width:38%;vertical-align:top;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.4px">${label}</td><td style="padding:6px 0 6px 8px;color:#202124">${val}</td></tr>`;
-}
-
-function closeModal() {
-  document.getElementById('modal-bg').classList.remove('open');
-}
+function row(l,v){if(!v||v==='null')return '';return `<tr><td style="padding:6px 0;color:#5f6368;width:38%;vertical-align:top;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.4px">${l}</td><td style="padding:6px 0 6px 8px;color:#202124">${v}</td></tr>`;}
+function closeModal(){ document.getElementById('modal-bg').classList.remove('open'); }
 
 // ── REPORTAR ──
+function previewFoto(e){const f=e.target.files[0];if(!f)return;const p=document.getElementById('foto-preview');p.src=URL.createObjectURL(f);p.style.display='block';}
 async function reportar() {
-  const nombres   = document.getElementById('r-nombres').value.trim();
-  const apellidos = document.getElementById('r-apellidos').value.trim();
-  const estado    = document.getElementById('r-estado').value;
-
-  if (!nombres && !apellidos) {
-    showAlert('r-alert', 'warn', 'Ingresa al menos el nombre o los apellidos de la persona.');
-    return;
-  }
-
-  const btn = document.getElementById('btn-reportar');
-  btn.disabled = true;
-  btn.innerHTML = '<div class="dots"><span></span><span></span><span></span></div>';
-
+  const nombres=document.getElementById('r-nombres').value.trim();
+  const apellidos=document.getElementById('r-apellidos').value.trim();
+  if(!nombres&&!apellidos){showAlert('r-alert','warn','Ingresa al menos el nombre o apellidos.');return;}
+  const btn=document.getElementById('btn-reportar');
+  btn.disabled=true; btn.innerHTML='<div class="dots"><span></span><span></span><span></span></div>';
   try {
-    // 1. Subir foto si hay
-    let fotoUrl = null;
-    const fotoFile = document.getElementById('foto-input').files[0];
-    if (fotoFile) {
-      const ext  = fotoFile.name.split('.').pop();
-      const path = `${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
-      const { error: upErr } = await sb.storage.from('fotos-personas').upload(path, fotoFile);
-      if (!upErr) {
-        const { data: urlData } = sb.storage.from('fotos-personas').getPublicUrl(path);
-        fotoUrl = urlData.publicUrl;
-      }
+    let fotoUrl=null;
+    const fotoFile=document.getElementById('foto-input').files[0];
+    if(fotoFile){
+      const ext=fotoFile.name.split('.').pop();
+      const path=`${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
+      const {error:upErr}=await sb.storage.from('fotos-personas').upload(path,fotoFile);
+      if(!upErr){const {data:u}=sb.storage.from('fotos-personas').getPublicUrl(path);fotoUrl=u.publicUrl;}
     }
-
-    // 2. Insertar persona
-    const payload = {
-      nombres,
-      apellidos,
-      cedula:                document.getElementById('r-cedula').value.trim() || null,
-      edad_aprox:            parseInt(document.getElementById('r-edad').value) || null,
-      sexo:                  document.getElementById('r-sexo').value,
-      estado,
-      ultima_ubicacion_conocida: document.getElementById('r-ubicacion').value.trim() || null,
-      ciudad_evento:         document.getElementById('r-ciudad').value.trim() || null,
-      estado_vzla:           document.getElementById('r-estado-vzla').value || null,
-      descripcion_fisica:    document.getElementById('r-desc').value.trim() || null,
-      foto_url:              fotoUrl,
-      foto_miniatura:        fotoUrl,
-      contacto_nombre:       document.getElementById('r-contacto-nombre').value.trim() || null,
-      contacto_relacion:     document.getElementById('r-contacto-relacion').value.trim() || null,
-      contacto_telefono:     document.getElementById('r-contacto-tel').value.trim() || null,
-      contacto_email:        document.getElementById('r-contacto-email').value.trim() || null,
-      fuente:                'web_app',
-    };
-
-    const { data, error } = await sb.from('personas').insert([payload]).select('id').single();
-
-    if (error) throw error;
-
-    showAlert('r-alert', 'ok',
-      `Registrado correctamente. ID: <strong>${data.id.split('-')[0].toUpperCase()}</strong><br>
-       Ya aparece en la base de datos para que otros puedan encontrarlo/a.`);
-
-    // Limpiar form
-    ['r-nombres','r-apellidos','r-cedula','r-edad','r-ubicacion','r-ciudad','r-desc',
-     'r-contacto-nombre','r-contacto-relacion','r-contacto-tel','r-contacto-email'].forEach(id => {
-      document.getElementById(id).value = '';
-    });
-    document.getElementById('foto-preview').style.display = 'none';
+    const payload={nombres,apellidos,
+      cedula:document.getElementById('r-cedula').value.trim()||null,
+      edad_aprox:parseInt(document.getElementById('r-edad').value)||null,
+      sexo:document.getElementById('r-sexo').value,
+      estado:document.getElementById('r-estado').value,
+      ultima_ubicacion_conocida:document.getElementById('r-ubicacion').value.trim()||null,
+      ciudad_evento:document.getElementById('r-ciudad').value.trim()||null,
+      estado_vzla:document.getElementById('r-estado-vzla').value||null,
+      descripcion_fisica:document.getElementById('r-desc').value.trim()||null,
+      foto_url:fotoUrl,foto_miniatura:fotoUrl,
+      contacto_nombre:document.getElementById('r-contacto-nombre').value.trim()||null,
+      contacto_relacion:document.getElementById('r-contacto-relacion').value.trim()||null,
+      contacto_telefono:document.getElementById('r-contacto-tel').value.trim()||null,
+      contacto_email:document.getElementById('r-contacto-email').value.trim()||null,
+      fuente:'web_app'};
+    const {data,error}=await sb.from('personas').insert([payload]).select('id').single();
+    if(error)throw error;
+    showAlert('r-alert','ok',`Registrado · ID: <strong>${data.id.split('-')[0].toUpperCase()}</strong>`);
+    ['r-nombres','r-apellidos','r-cedula','r-edad','r-ubicacion','r-ciudad','r-desc','r-contacto-nombre','r-contacto-relacion','r-contacto-tel','r-contacto-email'].forEach(id=>document.getElementById(id).value='');
+    document.getElementById('foto-preview').style.display='none';
     cargarStats();
+  } catch(e){showAlert('r-alert','err','Error: '+e.message);}
+  btn.disabled=false;
+  btn.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:18px;height:18px"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg> Registrar en la base de datos';
+}
 
-  } catch(e) {
-    showAlert('r-alert', 'err', 'Error al guardar: ' + e.message);
+// ══════════════════════════════════════
+// IMPORTAR LISTAS CON GROQ
+// ══════════════════════════════════════
+function cargarArchivo(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  archivoNombre = file.name;
+  const ext = file.name.split('.').pop().toLowerCase();
+
+  document.getElementById('l-preview').style.display = 'none';
+  document.getElementById('btn-importar').style.display = 'none';
+  document.getElementById('l-progreso').style.display = 'none';
+  document.getElementById('l-resultado').innerHTML = '';
+
+  if (ext === 'txt') {
+    const reader = new FileReader();
+    reader.onload = ev => { archivoTexto = ev.target.result; mostrarPreview(); };
+    reader.readAsText(file, 'utf-8');
+  } else if (ext === 'csv') {
+    Papa.parse(file, {
+      complete: r => { archivoTexto = Papa.unparse(r.data); mostrarPreview(); },
+      encoding: 'utf-8'
+    });
+  } else if (ext === 'xlsx' || ext === 'xls') {
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const wb = XLSX.read(ev.target.result, { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      archivoTexto = XLSX.utils.sheet_to_csv(ws);
+      mostrarPreview();
+    };
+    reader.readAsArrayBuffer(file);
+  } else {
+    showAlert('l-alert', 'err', 'Formato no soportado. Usa TXT, CSV, XLSX o XLS.');
+  }
+}
+
+function mostrarPreview() {
+  const lineas = archivoTexto.split('\n').filter(l => l.trim());
+  const preview = lineas.slice(0, 8).join('\n');
+  document.getElementById('l-preview-content').textContent = preview + (lineas.length > 8 ? `\n... (${lineas.length - 8} líneas más)` : '');
+  document.getElementById('l-stats').textContent = `Archivo: ${archivoNombre} · ${lineas.length} líneas · ${(archivoTexto.length/1024).toFixed(1)} KB`;
+  document.getElementById('l-preview').style.display = 'block';
+  document.getElementById('btn-importar').style.display = 'flex';
+}
+
+async function importarConIA() {
+  if (!archivoTexto) { showAlert('l-alert','warn','Primero carga un archivo.'); return; }
+
+  const fuente = document.getElementById('l-fuente').value.trim() || archivoNombre;
+  const estadoDefault = document.getElementById('l-estado-default').value;
+  const lineas = archivoTexto.split('\n').filter(l => l.trim());
+
+  document.getElementById('btn-importar').style.display = 'none';
+  document.getElementById('l-progreso').style.display = 'block';
+  document.getElementById('l-resultado').innerHTML = '';
+  const log = document.getElementById('l-log');
+  const progBar = document.getElementById('l-prog-bar');
+  const progTxt = document.getElementById('l-prog-texto');
+
+  function addLog(msg, tipo='info') {
+    log.innerHTML += `<span class="log-${tipo}">${msg}</span>\n`;
+    log.scrollTop = log.scrollHeight;
   }
 
-  btn.disabled = false;
-  btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:18px;height:18px"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg> Registrar en la base de datos';
-}
+  addLog(`📂 Archivo: ${archivoNombre} · ${lineas.length} líneas`, 'info');
+  addLog(`🏥 Fuente: ${fuente}`, 'info');
 
-// ── LISTAS IA ──
-async function cargarSelectCentros() {
-  window._centrosSelectLoaded = true;
-  const { data } = await sb.from('centros').select('id,nombre,ciudad').eq('activo',true).order('nombre');
-  const sel = document.getElementById('l-centro');
-  sel.innerHTML = '<option value="">Sin centro específico</option>' +
-    (data||[]).map(c => `<option value="${c.id}">${c.nombre}${c.ciudad?' · '+c.ciudad:''}</option>`).join('');
-}
-
-function previewFoto(e) {
-  const f = e.target.files[0]; if (!f) return;
-  const p = document.getElementById('foto-preview');
-  p.src = URL.createObjectURL(f);
-  p.style.display = 'block';
-}
-
-function previewLista(e) {
-  const f = e.target.files[0]; if (!f) return;
-  listaImgFile = f;
-  const p = document.getElementById('lista-preview');
-  p.src = URL.createObjectURL(f);
-  p.style.display = 'block';
-  const reader = new FileReader();
-  reader.onload = ev => { listaImgB64 = ev.target.result.split(',')[1]; };
-  reader.readAsDataURL(f);
-}
-
-async function procesarLista() {
-  if (!listaImgFile || !listaImgB64) {
-    showAlert('l-alert','warn','Primero sube una imagen de la lista.');
-    return;
+  // Dividir en bloques de 80 líneas para no exceder tokens de Groq
+  const CHUNK = 30; // 30 líneas → ~1500 tokens/bloque, dentro del límite de Groq
+  const bloques = [];
+  for (let i = 0; i < lineas.length; i += CHUNK) {
+    bloques.push(lineas.slice(i, i + CHUNK).join('\n'));
   }
-  if (!AI_KEYS.gemini) {
-    showAlert('l-alert','warn',
-      '⚠️ <strong>Se necesita Gemini para analizar imágenes.</strong> Groq no puede ver imágenes. ' +
-      'Obtén tu key gratuita en <a href="https://aistudio.google.com/app/apikey" target="_blank" style="color:inherit;font-weight:700;">aistudio.google.com</a> ' +
-      'y agrégala en <code>AI_KEYS.gemini</code> del archivo HTML.');
-    return;
+  addLog(`📦 Dividido en ${bloques.length} bloque(s) de hasta ${CHUNK} líneas`, 'info');
+
+  let totalInsertadas = 0;
+  let totalError = 0;
+  let totalDuplicado = 0;
+
+  for (let b = 0; b < bloques.length; b++) {
+    progTxt.textContent = `Procesando bloque ${b+1} de ${bloques.length}…`;
+    progBar.style.width = Math.round(((b) / bloques.length) * 100) + '%';
+    addLog(`\n⚙️  Bloque ${b+1}/${bloques.length} → enviando a Groq IA…`, 'info');
+
+    const prompt = `Eres un normalizador de datos humanitarios. Analiza este fragmento de lista de personas del terremoto de Venezuela 2026 y extrae CADA persona.
+
+FUENTE: "${fuente}"
+ESTADO POR DEFECTO: "${estadoDefault}"
+
+FRAGMENTO:
+${bloques[b]}
+
+Devuelve SOLO un array JSON válido (sin markdown, sin texto extra):
+[
+  {
+    "nombres": "Nombre(s) de pila",
+    "apellidos": "Apellido(s)",
+    "cedula": "V-12345678 o null",
+    "edad_aprox": 35 o null,
+    "sexo": "M" o "F" o "desconocido",
+    "estado": "${estadoDefault}",
+    "condicion_medica": "Estable|Crítico|Fallecido|etc o null",
+    "sala_cama": "Sala 3 Cama 2 o null",
+    "ciudad_evento": "ciudad o null",
+    "estado_vzla": "estado venezolano o null",
+    "descripcion_fisica": "señas adicionales o null"
   }
-  const btn = document.getElementById('btn-lista');
-  btn.disabled = true;
-  btn.innerHTML = '<div class="dots"><span></span><span></span><span></span></div> Analizando con IA…';
+]
+Si no hay personas identificables en el fragmento, devuelve [].
+Normaliza los nombres: primera letra mayúscula.
+Si el texto trae nombre completo junto, separa en nombres y apellidos (primeras 2 palabras = nombres, resto = apellidos, o viceversa si el formato es APELLIDO NOMBRE).`;
 
-  const resultEl = document.getElementById('extraccion-resultado');
-  resultEl.innerHTML = '';
-
-  try {
-    // 1. Subir imagen a Supabase Storage
-    const ext  = listaImgFile.name.split('.').pop();
-    const path = `lista_${Date.now()}.${ext}`;
-    const { error: upErr } = await sb.storage.from('listas-hospitales').upload(path, listaImgFile);
-    if (upErr) throw upErr;
-    const { data: urlData } = sb.storage.from('listas-hospitales').getPublicUrl(path);
-
-    // 2. Insertar registro de imagen
-    const centroId = document.getElementById('l-centro').value || null;
-    const { data: imgRec, error: imgErr } = await sb.from('imagenes_listas').insert([{
-      centro_id:   centroId,
-      imagen_url:  urlData.publicUrl,
-      descripcion: document.getElementById('l-desc').value.trim() || null,
-      fecha_imagen: new Date().toISOString().split('T')[0],
-    }]).select('id').single();
-    if (imgErr) throw imgErr;
-
-    // 3. Llamar IA — SOLO Gemini puede analizar imágenes
-    const prompt = `Analiza esta imagen de una lista hospitalaria de Venezuela tras el terremoto 2026.
-Extrae CADA persona que aparezca. Devuelve SOLO un array JSON válido, sin texto extra, sin markdown:
-[{"nombre":"Nombre Apellido","cedula":"V-12345678","edad":35,"condicion":"Estable","sala":"Sala 1 C-3","descripcion":null,"confianza":"alta"}]
-Si no hay nombres visibles devuelve [].`;
-
-    let iaResult = null;
-    let provider = '';
-    let rawText  = '';
-
-    if (!AI_KEYS.gemini) {
-      // Sin Gemini no se puede analizar imágenes — mostrar aviso y guardar imagen sin procesar
-      resultEl.innerHTML = `
-        <div class="alert alert-warn">${ICO.warn}
-          <div>
-            <strong>Se necesita Gemini para analizar imágenes.</strong><br>
-            La imagen quedó guardada en la base de datos. Para extraer los nombres automáticamente,
-            agrega tu key gratuita de Gemini en <code>AI_KEYS.gemini</code> del archivo HTML.<br>
-            <a href="https://aistudio.google.com/app/apikey" target="_blank" style="color:inherit;font-weight:700;">
-              → Obtener key gratis en aistudio.google.com
-            </a>
-          </div>
-        </div>`;
-      // Marcar imagen como no procesada (ya quedó guardada arriba)
-      btn.disabled = false;
-      btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px"><path d="M12 2a10 10 0 1 0 10 10"/><path d="M12 6v6l4 2"/></svg> Analizar con IA y guardar';
-      listaImgB64 = null; listaImgFile = null;
-      document.getElementById('lista-preview').style.display = 'none';
-      document.getElementById('lista-input').value = '';
-      return;
-    }
-
-    // Gemini — soporta imágenes nativamente
+    let personas = [];
     try {
-      const mime = listaImgFile.type || 'image/jpeg';
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${AI_KEYS.gemini}`, {
-        method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({ contents:[{ parts:[
-          { inline_data:{ mime_type: mime, data: listaImgB64 }},
-          { text: prompt }
-        ]}], generationConfig:{ temperature: 0.1 }})
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type':'application/json', 'Authorization':`Bearer ${GROQ_KEY}` },
+        body: JSON.stringify({
+          model: 'llama-3.1-8b-instant',  // 20k TPM gratis, más rápido
+          max_tokens: 1500,
+          temperature: 0.1,
+          messages: [
+            { role: 'system', content: 'Extrae y normaliza datos de personas. Devuelve SOLO JSON array válido, sin markdown.' },
+            { role: 'user', content: prompt }
+          ]
+        })
       });
       const d = await r.json();
-      if (d.error) throw new Error(d.error.message);
-      rawText  = d.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
-      const clean = rawText.replace(/```json|```/g,'').trim();
-      iaResult = JSON.parse(clean);
-      provider = 'Gemini 2.0 Flash';
-    } catch(e) {
-      console.warn('Gemini error:', e);
-      // Intentar con modelo anterior como fallback
+      if (d.error) {
+        const msg = d.error.message || '';
+        const match = msg.match(/try again in ([\d.]+)s/i);
+        if (match) {
+          const espera = Math.ceil(parseFloat(match[1])) + 3;
+          addLog(`⏳ Rate limit — esperando ${espera}s...`, 'warn');
+          await new Promise(res => setTimeout(res, espera * 1000));
+          b--; continue; // reintentar el mismo bloque
+        }
+        throw new Error(msg);
+      }
+      const raw = d.choices?.[0]?.message?.content || '[]';
+      const clean = raw.replace(/```json|```/g,'').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'').trim();
       try {
-        const r2 = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${AI_KEYS.gemini}`, {
-          method:'POST', headers:{'Content-Type':'application/json'},
-          body: JSON.stringify({ contents:[{ parts:[
-            { inline_data:{ mime_type: listaImgFile.type || 'image/jpeg', data: listaImgB64 }},
-            { text: prompt }
-          ]}]})
-        });
-        const d2 = await r2.json();
-        rawText  = d2.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
-        iaResult = JSON.parse(rawText.replace(/```json|```/g,'').trim());
-        provider = 'Gemini 1.5 Flash';
-      } catch(e2) {
-        throw new Error('Gemini no pudo procesar la imagen: ' + (e2.message || e.message));
+        personas = JSON.parse(clean);
+      } catch {
+        // JSON truncado: extraer objetos completos
+        const lastOk = clean.lastIndexOf('},');
+        if (lastOk > 1) {
+          try { personas = JSON.parse(clean.slice(0, lastOk+1) + ']'); } catch { personas = []; }
+        }
+      }
+      if (!Array.isArray(personas)) personas = [];
+      addLog(`✅ Groq extrajo ${personas.length} persona(s)`, 'ok');
+    } catch(e) {
+      addLog(`❌ Error Groq bloque ${b+1}: ${e.message}`, 'err');
+      totalError++;
+      continue;
+    }
+
+    // Insertar en Supabase de a 1 para manejar duplicados
+    for (const p of personas) {
+      if (!p.nombres && !p.apellidos) continue;
+      try {
+        // Verificar si ya existe por cédula
+        if (p.cedula) {
+          const { data: existe } = await sb.from('personas').select('id').eq('cedula', p.cedula).maybeSingle();
+          if (existe) {
+            addLog(`⚠️  Duplicado (CI ${p.cedula}): ${p.nombres} ${p.apellidos}`, 'warn');
+            totalDuplicado++; continue;
+          }
+        }
+        const { error } = await sb.from('personas').insert([{
+          nombres:          p.nombres || null,
+          apellidos:        p.apellidos || null,
+          cedula:           p.cedula || null,
+          edad_aprox:       p.edad_aprox || null,
+          sexo:             p.sexo || 'desconocido',
+          estado:           p.estado || estadoDefault,
+          condicion_medica: p.condicion_medica || null,
+          sala_cama:        p.sala_cama || null,
+          ciudad_evento:    p.ciudad_evento || null,
+          estado_vzla:      p.estado_vzla || null,
+          descripcion_fisica: p.descripcion_fisica || null,
+          fuente:           'imagen_ia',
+          notas_internas:   `Importado de: ${fuente}`
+        }]);
+        if (error) throw error;
+        addLog(`  ✓ ${p.nombres||''} ${p.apellidos||''} ${p.cedula?'('+p.cedula+')':''}`, 'ok');
+        totalInsertadas++;
+      } catch(e) {
+        addLog(`  ✗ Error insertando ${p.nombres||''}: ${e.message}`, 'err');
+        totalError++;
       }
     }
-
-    if (!Array.isArray(iaResult)) iaResult = [];
-
-    // 4. Guardar extracción en BD
-    await sb.rpc('registrar_extraccion_ia', {
-      p_imagen_id: imgRec.id,
-      p_personas:  JSON.stringify(iaResult),
-      p_texto_raw: rawText,
-      p_provider:  provider || 'ninguno',
-      p_confianza: 'media'
-    });
-
-    // 5. Crear personas en BD automáticamente
-    let creadas = 0;
-    for (const p of iaResult) {
-      if (!p.nombre) continue;
-      const parts = p.nombre.trim().split(' ');
-      const nombres = parts.slice(0, Math.ceil(parts.length/2)).join(' ');
-      const apells  = parts.slice(Math.ceil(parts.length/2)).join(' ');
-      await sb.from('personas').insert([{
-        nombres, apellidos: apells || null,
-        cedula:          p.cedula || null,
-        edad_aprox:      p.edad   || null,
-        condicion_medica: p.condicion || null,
-        sala_cama:       p.sala   || null,
-        descripcion_fisica: p.descripcion || null,
-        estado:          'en_hospital',
-        centro_id:       centroId,
-        fuente:          'imagen_ia',
-      }]);
-      creadas++;
-    }
-
-    // 6. Mostrar resultado
-    resultEl.innerHTML = `
-      <div class="alert alert-ok">${ICO.check}
-        <div>
-          <strong>${iaResult.length} persona(s) extraídas</strong> por ${provider||'IA'} ·
-          <strong>${creadas} registradas</strong> en la base de datos.
-          ${!provider ? '<br>Sin IA configurada: imagen guardada pero no analizada.' : ''}
-        </div>
-      </div>
-      ${iaResult.length ? `<div class="card">
-        <div class="section-title">Personas extraídas de la imagen</div>
-        ${iaResult.map(p=>`
-          <div style="padding:8px 0;border-bottom:1px solid #f1f3f4;display:flex;justify-content:space-between;align-items:flex-start">
-            <div>
-              <strong style="font-size:13px">${p.nombre}</strong>
-              ${p.cedula?`<span style="font-size:11px;color:#5f6368;margin-left:8px">CI: ${p.cedula}</span>`:''}
-              ${p.edad?`<span style="font-size:11px;color:#5f6368;margin-left:8px">${p.edad} años</span>`:''}
-              ${p.sala?`<br><span style="font-size:12px;color:#3c4043">${p.sala}</span>`:''}
-              ${p.condicion?`<br><span style="font-size:12px;color:#3c4043">Condición: ${p.condicion}</span>`:''}
-            </div>
-            <span style="font-size:10px;padding:2px 6px;border-radius:4px;background:${p.confianza==='alta'?'#E8F5E9':p.confianza==='media'?'#FFF3E0':'#FFEBEE'};color:${p.confianza==='alta'?'#1B5E20':p.confianza==='media'?'#BF360C':'#7F0000'};white-space:nowrap;flex-shrink:0;margin-left:8px">${p.confianza}</span>
-          </div>
-        `).join('')}
-      </div>` : ''}
-    `;
-    cargarStats();
-
-  } catch(e) {
-    showAlert('l-alert','err','Error: ' + e.message);
+    // Pequeña pausa entre bloques para no saturar Groq
+    if (b < bloques.length - 1) await new Promise(r => setTimeout(r, 2500));
   }
 
-  btn.disabled = false;
-  btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px"><path d="M12 2a10 10 0 1 0 10 10"/><path d="M12 6v6l4 2"/></svg> Analizar con IA y guardar';
-  listaImgB64 = null; listaImgFile = null;
-  document.getElementById('lista-preview').style.display = 'none';
+  progBar.style.width = '100%';
+  progTxt.textContent = 'Importación completada';
+  addLog(`\n════════════════════════`, 'info');
+  addLog(`✅ Insertadas:   ${totalInsertadas}`, 'ok');
+  addLog(`⚠️  Duplicados:  ${totalDuplicado}`, 'warn');
+  addLog(`❌ Errores:      ${totalError}`, 'err');
+
+  document.getElementById('l-resultado').innerHTML = `
+    <div class="alert ${totalInsertadas>0?'alert-ok':'alert-warn'}" style="margin-top:14px">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:18px;height:18px"><polyline points="20 6 9 17 4 12"/></svg>
+      <div>
+        <strong>${totalInsertadas} persona(s) cargadas</strong> en Supabase ·
+        ${totalDuplicado} duplicados omitidos · ${totalError} errores<br>
+        <span style="font-size:12px">Fuente: ${fuente}</span>
+      </div>
+    </div>`;
+
+  cargarStats();
+  archivoTexto = '';
+  archivoNombre = '';
   document.getElementById('lista-input').value = '';
 }
 
-// ── CENTROS ──
-async function cargarCentros() {
-  window._centrosLoaded = true;
-  const el = document.getElementById('lista-centros');
-  el.innerHTML = '<div class="dots" style="margin:24px auto;display:flex;justify-content:center"><span></span><span></span><span></span></div>';
-  const { data, error } = await sb.from('centros').select('*').eq('activo',true).order('tipo').order('nombre');
-  if (error || !data) { el.innerHTML = '<p>Error al cargar.</p>'; return; }
-  window._centrosData = data;
-  renderCentros(data);
+// ══════════════════════════════════════
+// ASISTENTE CON ACCESO A SUPABASE
+// ══════════════════════════════════════
+
+// Historial de conversación para contexto
+let chatHistory = [];
+
+// Detectar si el mensaje tiene intención de búsqueda de persona
+function detectarBusqueda(texto) {
+  const t = texto.toLowerCase();
+  const patronesBusqueda = [
+    /busco a/i, /buscando a/i, /dónde está/i, /donde esta/i,
+    /saben algo de/i, /información de/i, /información sobre/i,
+    /aparece.*nombre/i, /está registrad/i, /encuentro a/i,
+    /aparece un/i, /aparece una/i, /localiz/i, /paradero/i,
+    /cedula|cédula|v-\d|v\d/i, /mi (madre|padre|hijo|hija|esposo|esposa|hermano|hermana|familiar|abuelo|abuela)/i
+  ];
+  return patronesBusqueda.some(p => p.test(t));
 }
 
-function setCentroFiltro(tipo, chip) {
-  filtroCentro = tipo;
-  document.querySelectorAll('#panel-centros .filter-chip').forEach(c=>c.classList.remove('on'));
-  chip.classList.add('on');
-  const data = window._centrosData || [];
-  renderCentros(tipo ? data.filter(c=>c.tipo===tipo) : data);
+// Extraer términos de búsqueda del mensaje
+async function extraerTerminosBusqueda(texto) {
+  const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':`Bearer ${GROQ_KEY}`},
+    body: JSON.stringify({
+      model:'llama-3.3-70b-versatile', max_tokens:150, temperature:0,
+      messages:[
+        {role:'system', content:'Extrae términos de búsqueda de personas del mensaje. Devuelve SOLO JSON: {"nombre":"nombre completo o null","cedula":"cédula o null"}. Sin markdown.'},
+        {role:'user', content: texto}
+      ]
+    })
+  });
+  const d = await r.json();
+  try {
+    const raw = d.choices?.[0]?.message?.content || '{}';
+    return JSON.parse(raw.replace(/```json|```/g,'').trim());
+  } catch { return {}; }
 }
 
-const ESTADO_CENTRO = {
-  operativo:'Operativo', capacidad_limitada:'Capacidad limitada',
-  desbordado:'Desbordado', sin_servicios:'Sin servicios', cerrado:'Cerrado'
-};
-const TIPO_ICON = {
-  hospital:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`,
-  albergue:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`,
-  morgue:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>`,
-  puesto_medico:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>`,
-};
+// Buscar en Supabase y formatear resultados para el contexto de IA
+async function buscarEnBD(terminos) {
+  const { nombre, cedula } = terminos;
+  if (!nombre && !cedula) return null;
 
-function renderCentros(data) {
-  const el = document.getElementById('lista-centros');
-  if (!data.length) { el.innerHTML = '<div class="empty"><p>No hay centros registrados.</p></div>'; return; }
-  el.innerHTML = data.map(c => {
-    const iconClass = c.tipo === 'hospital' ? 'ci-hospital' : c.tipo === 'albergue' ? 'ci-albergue' : 'ci-morgue';
-    return `<div class="centro-card">
-      <div class="centro-icon ${iconClass}">${TIPO_ICON[c.tipo]||TIPO_ICON.hospital}</div>
-      <div style="flex:1;min-width:0">
-        <div style="font-size:14px;font-weight:600;color:#202124">${c.nombre}</div>
-        <div style="font-size:12px;color:#5f6368;margin-top:2px">${[c.ciudad, c.estado_vzla].filter(Boolean).join(', ')}</div>
-        <div style="margin-top:6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-          <span style="font-size:12px;font-weight:600" class="c-estado-${c.estado}">● ${ESTADO_CENTRO[c.estado]||c.estado}</span>
-          ${c.telefono_1 ? `<a href="tel:${c.telefono_1}" style="font-size:12px;color:#0D2B5E;font-weight:600;text-decoration:none">${c.telefono_1}</a>` : ''}
-        </div>
-        ${c.estado_detalle ? `<div style="font-size:12px;color:#80868b;margin-top:3px">${c.estado_detalle}</div>` : ''}
-        ${c.notas ? `<div style="font-size:12px;color:#80868b;margin-top:3px">${c.notas}</div>` : ''}
-      </div>
-    </div>`;
-  }).join('');
+  const { data } = await sb.rpc('buscar_persona', {
+    p_query:  nombre  || null,
+    p_cedula: cedula  || null,
+    p_estado: null,
+    p_limit:  5,
+    p_offset: 0
+  });
+
+  if (!data || data.length === 0) return 'SIN_RESULTADOS';
+
+  return data.map(p => {
+    const nombreCompleto = [p.nombres, p.apellidos].filter(Boolean).join(' ') || 'Sin nombre (NN)';
+    const estado = BL[p.estado] || p.estado;
+    const ubicacion = [p.centro_ciudad, p.estado_vzla].filter(Boolean).join(', ');
+    const centro = p.centro_nombre ? `${p.centro_nombre}${ubicacion ? ' · '+ubicacion : ''}` : null;
+    const tel = p.centro_telefono;
+    return [
+      `• ${nombreCompleto}`,
+      p.cedula     ? `  CI: ${p.cedula}` : null,
+      p.edad_aprox ? `  Edad: ${p.edad_aprox} años` : null,
+      `  Estado: ${estado}`,
+      p.condicion_medica ? `  Condición: ${p.condicion_medica}` : null,
+      p.sala_cama  ? `  Sala/Cama: ${p.sala_cama}` : null,
+      centro       ? `  Centro: ${centro}` : null,
+      tel          ? `  Teléfono centro: ${tel}` : null,
+    ].filter(Boolean).join('\n');
+  }).join('\n\n');
 }
 
-// ── ASISTENTE IA ──
-const SYS_PROMPT = `Eres un asistente humanitario de emergencia especializado en Venezuela, ayudando a familias afectadas por el terremoto de 2026. Conoces el sistema de salud venezolano, la Cruz Roja Venezolana (0800-CRUCETA), el CICR, procedimientos de emergencia y derechos ciudadanos en crisis. Responde siempre en español, con empatía, claridad y practicidad. Da información accionable y concisa.`;
-
-function checkAIConfig() {
-  const hasAI = Object.values(AI_KEYS).some(k=>k && k.length > 5);
-  document.getElementById('ai-config-bar').style.display = hasAI ? 'none' : 'flex';
+async function callGroq(messages) {
+  const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':`Bearer ${GROQ_KEY}`},
+    body: JSON.stringify({ model:'llama-3.3-70b-versatile', max_tokens:900, temperature:0.6, messages })
+  });
+  const d = await r.json();
+  if (d.error) throw new Error(d.error.message);
+  return d.choices?.[0]?.message?.content || '';
 }
 
-function qr(texto) { addUserMsg(texto); getAIResponse(texto); }
-
-function enviar() {
+function qr(texto){ addUserMsg(texto); getAIResp(texto); }
+function enviar(){
   const inp = document.getElementById('chat-input');
-  const txt = inp.value.trim();
-  if (!txt) return;
+  const txt = inp.value.trim(); if(!txt) return;
   inp.value = ''; inp.style.height = 'auto';
-  addUserMsg(txt); getAIResponse(txt);
+  addUserMsg(txt); getAIResp(txt);
 }
-
-function addUserMsg(txt) {
+function addUserMsg(txt){
+  // Ocultar pantalla de bienvenida al primer mensaje
+  const bienvenida = document.getElementById('chat-bienvenida');
+  if (bienvenida) bienvenida.style.display = 'none';
   const el = document.getElementById('chat-msgs');
   el.innerHTML += `<div class="msg-user"><div class="bub">${esc(txt)}</div></div>`;
   el.scrollTop = 99999;
 }
 
-async function getAIResponse(prompt) {
+async function getAIResp(userMsg) {
   const el  = document.getElementById('chat-msgs');
   const uid = 'ai' + Date.now();
-  el.innerHTML += `<div class="msg-ai"><div class="ico">${ICO.robot}</div><div class="bub" id="${uid}"><div class="dots"><span></span><span></span><span></span></div></div></div>`;
+  el.innerHTML += `<div class="msg-ai">
+    <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:15px;height:15px"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/></svg></div>
+    <div class="bub" id="${uid}"><div class="dots"><span></span><span></span><span></span></div></div>
+  </div>`;
   el.scrollTop = 99999;
 
   try {
-    let text = '', provider = '';
+    let contextoBD = '';
+    let tagBusqueda = '';
 
-    if (AI_KEYS.gemini) {
-      try {
-        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${AI_KEYS.gemini}`, {
-          method:'POST', headers:{'Content-Type':'application/json'},
-          body: JSON.stringify({ contents:[{ parts:[{ text: SYS_PROMPT+'\n\n'+prompt }]}]})
-        });
-        const d = await r.json();
-        text = d.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        if (text) provider = 'Gemini';
-      } catch {}
+    // 1. Detectar si busca una persona
+    if (detectarBusqueda(userMsg)) {
+      const terminos = await extraerTerminosBusqueda(userMsg);
+      if (terminos.nombre || terminos.cedula) {
+        const resultados = await buscarEnBD(terminos);
+        if (resultados === 'SIN_RESULTADOS') {
+          contextoBD = `\n\n[BASE DE DATOS VENEZUELA SOS]: Búsqueda realizada por "${terminos.nombre || terminos.cedula}". No se encontraron coincidencias en la base de datos en este momento. Puede que aún no haya sido registrada.`;
+        } else if (resultados) {
+          contextoBD = `\n\n[BASE DE DATOS VENEZUELA SOS]: Se encontraron las siguientes personas que coinciden con "${terminos.nombre || terminos.cedula}":\n\n${resultados}\n\nUsa esta información para responder.`;
+          tagBusqueda = 'bd';
+        }
+      }
     }
 
-    if (!text && AI_KEYS.groq) {
-      try {
-        const r = await fetch('https://api.groq.com/openai/v1/chat/completions',{
-          method:'POST',
-          headers:{'Content-Type':'application/json','Authorization':`Bearer ${AI_KEYS.groq}`},
-          body: JSON.stringify({ model:'llama-3.1-8b-instant', max_tokens:800,
-            messages:[{role:'system',content:SYS_PROMPT},{role:'user',content:prompt}]})
-        });
-        const d = await r.json();
-        text = d.choices?.[0]?.message?.content || '';
-        if (text) provider = 'Groq';
-      } catch {}
-    }
+    // 2. Construir historial + mensaje actual con contexto BD
+    const mensajeConContexto = userMsg + contextoBD;
+    chatHistory.push({ role:'user', content: mensajeConContexto });
+
+    // Mantener máximo 10 turnos de historial
+    if (chatHistory.length > 20) chatHistory = chatHistory.slice(-20);
+
+    const messages = [
+      { role:'system', content: SYS + `\n\nTienes acceso en tiempo real a la base de datos Venezuela SOS con personas registradas tras el terremoto. Cuando el usuario busque a alguien y encuentres datos en la BD, preséntaselos claramente con toda la información disponible (nombre, cédula, estado, condición, sala/cama, centro, teléfono). Si no hay resultados, díselo con empatía y sugiere alternativas (llamar al hospital, Cruz Roja 0800-CRUCETA, línea 0800-RESCATE). Siempre responde en español.` }
+    ].concat(chatHistory);
+
+    const text = await callGroq(messages);
+
+    // Guardar respuesta en historial
+    chatHistory.push({ role:'assistant', content: text });
 
     const bub = document.getElementById(uid);
-    if (bub) bub.innerHTML = text
-      ? `${esc(text)}<br><span class="provider-tag">${provider}</span>`
-      : `Configura una IA gratuita para activar el asistente. Edita <code>AI_KEYS</code> en el archivo HTML.`;
-
+    if (bub) {
+      const tag = tagBusqueda === 'bd'
+        ? '<span class="provider-tag" style="background:#E8F5E9;color:#1B5E20;">✓ Datos de Supabase</span> <span class="provider-tag">Groq / Llama 3.3</span>'
+        : '<span class="provider-tag">Groq / Llama 3.3</span>';
+      bub.innerHTML = `${esc(text)}<br>${tag}`;
+    }
   } catch(e) {
     const bub = document.getElementById(uid);
     if (bub) bub.textContent = 'Error: ' + e.message;
@@ -1323,33 +1051,228 @@ async function getAIResponse(prompt) {
   el.scrollTop = 99999;
 }
 
-// ── UTILIDADES ──
-function showAlert(containerId, type, html) {
-  const icons = { ok: ICO.check, warn: ICO.warn, err: ICO.err, info: ICO.err };
-  document.getElementById(containerId).innerHTML =
-    `<div class="alert alert-${type}" style="margin-top:12px">${icons[type]||''}<div>${html}</div></div>`;
+// ══════════════════════════════════════
+// SINCRONIZAR DESDE localizadosvenezuela.com
+// ══════════════════════════════════════
+// ──────────────────────────────────────
+// API localizadosvenezuela.com
+// GET /api/v1/localizados?q=&page=1&limit=20
+// GET /api/v1/lugares
+// CORS: Access-Control-Allow-Origin: *
+// ──────────────────────────────────────
+const LV_BASE = 'https://localizadosvenezuela.com/api/v1';
+
+async function testLocalizados() {
+  const btn    = document.getElementById('btn-lv-test');
+  const status = document.getElementById('lv-status');
+  const badge  = document.getElementById('lv-badge');
+  btn.disabled = true;
+  btn.innerHTML = '<div class="dots"><span></span><span></span><span></span></div>';
+  status.textContent = 'Probando…';
+
+  try {
+    const r = await fetch(`${LV_BASE}/localizados?page=1&limit=1`);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+
+    // Auto-detectar estructura
+    const items = Array.isArray(d) ? d : (d.data ?? d.results ?? d.items ?? []);
+    const total = d.total ?? d.count ?? d.meta?.total ?? items.length;
+    const pages = d.pages ?? d.total_pages ?? Math.ceil(total / 20);
+
+    if (items.length > 0) {
+      console.log('[LV] Campos:', Object.keys(items[0]).join(', '));
+      console.log('[LV] Muestra:', JSON.stringify(items[0]).slice(0, 300));
+    }
+
+    badge.textContent = total + ' personas';
+    badge.style.cssText = 'background:#DBEAFE;color:#1E3A8A;font-size:11px;font-weight:700;padding:3px 8px;border-radius:20px;flex-shrink:0;';
+    status.textContent = `✓ API OK · ${total} localizados · ${pages} páginas`;
+    status.style.color = '#2E7D32';
+
+    window._lvTotal = total;
+    window._lvPages = pages;
+    window._lvSample = items[0];
+    document.getElementById('btn-lv-sync').style.display = 'inline-flex';
+
+  } catch(e) {
+    status.textContent = '✗ ' + e.message;
+    status.style.color = '#B71C1C';
+    badge.textContent  = 'Error';
+  }
+  btn.disabled = false;
+  btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:15px;height:15px"><path d="M21.5 2v6h-6M2 11.5a10 10 0 0 1 18.8-4.3"/></svg> Probar conexión';
 }
 
-function esc(str) {
-  return String(str)
-    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
-    .replace(/"/g,'&quot;').replace(/\n/g,'<br>');
+async function sincronizarLocalizados() {
+  const progDiv = document.getElementById('sync-progreso');
+  const progTxt = document.getElementById('sync-prog-txt');
+  const progBar = document.getElementById('sync-prog-bar');
+  const logEl   = document.getElementById('sync-log');
+  const resEl   = document.getElementById('sync-resultado');
+  const btnSync = document.getElementById('btn-lv-sync');
+
+  btnSync.disabled = true;
+  progDiv.style.display = 'block';
+  resEl.innerHTML = logEl.innerHTML = '';
+
+  const LIMIT = 20;
+  let ins = 0, dup = 0, err = 0;
+  let campo = 'data'; // default per docs
+
+  function log(msg, t='info') {
+    logEl.innerHTML += `<span class="log-${t}">${msg}</span>
+`;
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  log('🔗 Conectando a localizadosvenezuela.com/api/v1…', 'info');
+
+  try {
+    // ── Página 1: detectar estructura ──
+    const r0 = await fetch(`${LV_BASE}/localizados?page=1&limit=${LIMIT}`);
+    if (!r0.ok) throw new Error('HTTP ' + r0.status);
+    const d0 = await r0.json();
+
+    if (Array.isArray(d0))              campo = null;
+    else if (Array.isArray(d0.data))    campo = 'data';
+    else if (Array.isArray(d0.results)) campo = 'results';
+    else if (Array.isArray(d0.items))   campo = 'items';
+    else {
+      for (const k of Object.keys(d0)) {
+        if (Array.isArray(d0[k])) { campo = k; break; }
+      }
+    }
+
+    const items0 = campo ? (d0[campo] ?? []) : d0;
+    if (!Array.isArray(items0) || !items0.length) {
+      log('⚠️  API devolvió 0 resultados. Respuesta: ' + JSON.stringify(d0).slice(0,150), 'warn');
+      progDiv.style.display = 'none';
+      btnSync.disabled = false;
+      return;
+    }
+
+    const total = d0.total ?? d0.count ?? d0.meta?.total ?? items0.length;
+    const pages = d0.pages ?? d0.total_pages ?? Math.ceil(total / LIMIT);
+
+    log(`✅ ${total} registros · ${pages} páginas · campo: "${campo ?? 'raíz'}"`, 'ok');
+    log(`📋 Campos: ${Object.keys(items0[0]).join(', ')}`, 'info');
+
+    const r1 = await insertarLote(items0, log);
+    ins += r1.ok; dup += r1.dup; err += r1.err;
+
+    // ── Páginas restantes ──
+    for (let p = 2; p <= pages; p++) {
+      progTxt.textContent = `Pág ${p}/${pages} · ${ins} insertadas`;
+      progBar.style.width = Math.round((p / pages) * 100) + '%';
+      await new Promise(r => setTimeout(r, 700));
+      try {
+        const rp = await fetch(`${LV_BASE}/localizados?page=${p}&limit=${LIMIT}`);
+        if (!rp.ok) throw new Error('HTTP ' + rp.status);
+        const dp = await rp.json();
+        const it = campo ? (dp[campo] ?? []) : dp;
+        if (!it.length) break;
+        const rp2 = await insertarLote(it, log);
+        ins += rp2.ok; dup += rp2.dup; err += rp2.err;
+        log(`  Pág ${p}: +${rp2.ok} nuevas`, rp2.ok > 0 ? 'ok' : 'info');
+      } catch(e) {
+        log(`  ⚠ Pág ${p}: ${e.message}`, 'warn');
+        await new Promise(r => setTimeout(r, 2000));
+      }
+    }
+
+  } catch(e) {
+    log('❌ ' + e.message, 'err');
+    progDiv.style.display = 'none';
+    btnSync.disabled = false;
+    return;
+  }
+
+  progBar.style.width = '100%';
+  progTxt.textContent = 'Completado';
+  log(`
+════════`, 'info');
+  log(`✅ ${ins} insertadas`, 'ok');
+  log(`⚠  ${dup} duplicadas`, 'warn');
+  log(`❌ ${err} errores`, 'err');
+
+  resEl.innerHTML = `
+    <div class="alert ${ins>0?'alert-ok':'alert-warn'}" style="margin-top:12px;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:18px;height:18px"><polyline points="20 6 9 17 4 12"/></svg>
+      <div><strong>${ins} personas sincronizadas</strong> de localizadosvenezuela.com ·
+      ${dup} ya existían · ${err} errores</div>
+    </div>`;
+  cargarStats();
+  btnSync.disabled = false;
 }
+
+async function insertarLote(items, log) {
+  let ok = 0, dup = 0, err = 0;
+  for (const item of items) {
+    // Campos según API: slug, nombre, cedula, lugar{slug,nombre}, fuente, created_at
+    const nombre   = (item.nombre ?? item.name ?? item.nombre_completo ?? '').trim();
+    const cedula   = (item.cedula ?? item.ci ?? '').replace(/[^0-9VvEe\-]/g,'').trim() || null;
+    const lugarObj = item.lugar ?? item.recinto ?? item.hospital ?? null;
+    const lugar    = typeof lugarObj === 'string' ? lugarObj
+                   : (lugarObj?.nombre ?? lugarObj?.name ?? null);
+    const slug     = item.slug ?? null;
+
+    if (!nombre) continue;
+
+    const parts    = nombre.split(' ').filter(Boolean);
+    const mid      = Math.ceil(parts.length / 2);
+    const nombres  = parts.slice(0, mid).join(' ');
+    const apellidos= parts.slice(mid).join(' ') || null;
+
+    // Dedup por cédula
+    if (cedula && cedula.length > 4) {
+      try {
+        const { data: ex } = await sb.from('personas').select('id').eq('cedula', cedula).maybeSingle();
+        if (ex) { dup++; continue; }
+      } catch {}
+    }
+
+    // Dedup por slug (sin cédula)
+    if (!cedula && slug) {
+      try {
+        const { data: ex } = await sb.from('personas').select('id')
+          .eq('notas_internas', 'lv:' + slug).maybeSingle();
+        if (ex) { dup++; continue; }
+      } catch {}
+    }
+
+    const { error } = await sb.from('personas').insert([{
+      nombres, apellidos, cedula,
+      estado:            'encontrado_vivo',
+      ciudad_evento:     lugar || null,
+      descripcion_fisica: lugar ? 'Localizado en: ' + lugar : null,
+      fuente:            'imagen_ia',
+      notas_internas:    'lv:' + (slug ?? nombre),
+      verificado:        true,
+    }]);
+    if (error) { err++; }
+    else        { ok++; }
+  }
+  return { ok, dup, err };
+}
+
+
+// ── UTILS ──
+function showAlert(id,tipo,html){
+  const icons={ok:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:18px;height:18px"><polyline points="20 6 9 17 4 12"/></svg>',warn:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',err:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'};
+  document.getElementById(id).innerHTML=`<div class="alert alert-${tipo}" style="margin-top:12px">${icons[tipo]||''}<div>${html}</div></div>`;
+}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/\n/g,'<br>');}
 
 // ── INIT ──
-async function init() {
-  // Verificar conexión Supabase
-  if (SUPA_URL === 'https://TU_PROYECTO.supabase.co') {
-    document.getElementById('lista-personas').innerHTML =
-      `<div class="alert alert-warn" style="margin-top:8px">${ICO.warn}
-        <div><strong>Configura Supabase</strong> — Edita <code>SUPA_URL</code> y <code>SUPA_KEY</code> en el archivo HTML con tus datos reales.</div>
-      </div>`;
+async function init(){
+  if(SUPA_URL.includes('TU_PROYECTO')){
+    document.getElementById('lista-personas').innerHTML='<div class="alert alert-warn" style="margin-top:8px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/></svg><div>Configura <code>SUPA_URL</code> y <code>SUPA_KEY</code>.</div></div>';
     return;
   }
   await cargarStats();
   await cargarPersonas();
 }
-
 init();
 </script>
 </body>
